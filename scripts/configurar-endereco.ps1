@@ -2,7 +2,7 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-Configura http://analisei:8000 para a instalacao local do AnaliSEI.
+Configura http://analisei:8001 para a instalacao local do AnaliSEI.
 .DESCRIPTION
 Adiciona somente o nome analisei ao arquivo hosts do Windows.
 Preserva as outras entradas, cria backup antes da primeira alteracao e
@@ -68,4 +68,4 @@ else {
 if ($LASTEXITCODE -ne 0) {
     Write-Warning 'A entrada foi preservada, mas nao foi possivel limpar o cache DNS. Tente novamente apos reiniciar o navegador.'
 }
-Write-Host 'Com a aplicacao em execucao, abra http://analisei:8000'
+Write-Host 'Com a aplicacao em execucao, abra http://analisei:8001'
