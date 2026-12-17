@@ -64,6 +64,53 @@ export interface ImportItem {
   message?: string;
 }
 
+export interface SeiCollection {
+  id: string;
+  process_id: string;
+  process_number: string;
+  status: string;
+  message: string;
+  item_count: number;
+  new_count: number;
+  changed_count: number;
+  created_at: number;
+  updated_at: number;
+  source_url: string;
+}
+
+export interface SeiItem {
+  id: string;
+  process_id: string;
+  process_number: string;
+  number: string;
+  kind: string;
+  title: string;
+  document_date: string;
+  included_date: string;
+  unit: string;
+  url: string;
+  access: string;
+  restriction: string;
+  change: string;
+  present: number;
+  last_seen: number;
+  storage: string;
+  saved_versions: { id: string; fetched_at: number; sha256: string }[];
+  pdf_matches: { source_id: string; page: number; title: string }[];
+}
+
+export interface SeiText {
+  id: string;
+  item_id: string;
+  html: string;
+  text: string;
+  sha256: string;
+  source_url: string;
+  fetched_at: number;
+  expires_at: number;
+  saved: boolean;
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {

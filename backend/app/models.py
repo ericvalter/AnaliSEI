@@ -5,11 +5,14 @@ from sqlalchemy import (
     Column,
     Float,
     ForeignKey,
+    Index,
     Integer,
+    LargeBinary,
     String,
     Table,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -104,3 +107,69 @@ class Note(Base):
     page: Mapped[int] = mapped_column(Integer)
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SeiCollection(Base):
+    __tablename__ = "sei_collections"
+    __table_args__ = (
+        Index(
+            "uq_sei_collections_active",
+            "analysis_id",
+            "process_id",
+            unique=True,
+            sqlite_where=text("status IN ('queued', 'running')"),
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id"), index=True)
+    process_id: Mapped[str] = mapped_column(ForeignKey("processes.id"), index=True)
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    message: Mapped[str] = mapped_column(String(500), default="Consulta aguardando processamento.")
+    source_url: Mapped[str] = mapped_column(Text, default="")
+    snapshot: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    item_count: Mapped[int] = mapped_column(Integer, default=0)
+    new_count: Mapped[int] = mapped_column(Integer, default=0)
+    changed_count: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    token: Mapped[str] = mapped_column(String(36), default="")
+    lease_until: Mapped[float] = mapped_column(Float, default=0)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SeiItem(Base):
+    __tablename__ = "sei_items"
+    __table_args__ = (UniqueConstraint("analysis_id", "process_id", "kind", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id"), index=True)
+    process_id: Mapped[str] = mapped_column(ForeignKey("processes.id"), index=True)
+    collection_id: Mapped[str] = mapped_column(ForeignKey("sei_collections.id"))
+    number: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(500))
+    document_date: Mapped[str] = mapped_column(String(40), default="")
+    included_date: Mapped[str] = mapped_column(String(40), default="")
+    unit: Mapped[str] = mapped_column(String(120), default="")
+    url: Mapped[str] = mapped_column(Text, default="")
+    access: Mapped[str] = mapped_column(String(30), default="unknown")
+    restriction: Mapped[str] = mapped_column(Text, default="")
+    search_text: Mapped[str] = mapped_column(Text, default="")
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    change: Mapped[str] = mapped_column(String(20), default="new")
+    present: Mapped[int] = mapped_column(Integer, default=1)
+    first_seen: Mapped[float] = mapped_column(Float, default=time.time)
+    last_seen: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SeiContent(Base):
+    __tablename__ = "sei_contents"
+    __table_args__ = (UniqueConstraint("item_id", "sha256"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    item_id: Mapped[str] = mapped_column(ForeignKey("sei_items.id"), index=True)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    sha256: Mapped[str] = mapped_column(String(64))
+    source_url: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[float] = mapped_column(Float, default=time.time)
+    expires_at: Mapped[float] = mapped_column(Float)
+    saved: Mapped[int] = mapped_column(Integer, default=0)

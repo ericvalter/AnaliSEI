@@ -7,6 +7,7 @@ from .config import REDIS_URL
 from .database import Session
 from .models import Job
 from .processing import process_job
+from .sei_service import collect_inventory, pending_collection_ids
 
 celery = Celery("analisei", broker=REDIS_URL)
 celery.conf.update(
@@ -26,6 +27,12 @@ def process(job_id):
         raise RuntimeError(
             f"Falha na leitura do PDF: job={job_id}. Consulte o erro registrado acima."
         )
+
+
+@celery.task(name="analisei.collect", rate_limit="20/m")
+def collect(collection_id):
+    if collect_inventory(collection_id) is False:
+        raise RuntimeError(f"Consulta SEI não concluída: collection={collection_id}.")
 
 
 def pending_ids():
@@ -48,6 +55,8 @@ def pending_ids():
 def reconcile():
     for job_id in pending_ids():
         process.delay(job_id)
+    for collection_id in pending_collection_ids():
+        collect.delay(collection_id)
 
 
 if __name__ == "__main__":
@@ -56,6 +65,8 @@ if __name__ == "__main__":
         while True:
             for job_id in pending_ids():
                 process_job(job_id)
+            for collection_id in pending_collection_ids():
+                collect_inventory(collection_id)
             time.sleep(1)
     except KeyboardInterrupt:
         pass

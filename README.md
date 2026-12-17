@@ -2,11 +2,17 @@
 
 Aplicativo web para reunir, organizar e analisar vários processos SEI em uma mesma área de trabalho.
 
-## Versão 0.1 — catálogo e leitura
+## Versão 0.2 — catálogo, inventário SEI e leitura sob demanda
 
 A primeira versão permite criar áreas de análise, cadastrar os processos de um trabalho e importar seus PDFs. A busca consulta documentos de todos os processos selecionados e abre a página física do original que sustenta o resultado.
 
 ### Disponível
+
+- Inventário público da Anatel por processo, com histórico, comparação de metadados e indicação de itens restritos ou relacionados.
+- Consulta pelo link público da listagem quando a pesquisa por número exigir verificação no navegador; reutilização do link nas atualizações.
+- Leitura de texto/HTML sob demanda, com tabelas, referência de origem, data da consulta e hash da representação recebida.
+- Cache de texto comprimido, com limite por análise e validade, e salvamento opcional de versões para uso offline.
+- Exclusão de importações de PDFs com confirmação, permitindo importar novamente.
 
 - Áreas de análise com nome e objetivo; processos vinculados a uma ou várias áreas.
 - Cadastro manual de número SEI/NUP, órgão e objeto do processo.
@@ -23,7 +29,7 @@ A primeira versão permite criar áreas de análise, cadastrar os processos de u
 
 ### Etapas seguintes
 
-A coleta pelo número no SEI da Anatel, classificação por assuntos, identificação de participantes, linha do tempo e consultas por IA ainda não estão implementadas. Cadastrar um número de processo nesta versão organiza os arquivos; não inicia uma consulta ao SEI.
+Classificação por assuntos, identificação de participantes, linha do tempo e consultas por IA seguem planejadas. O cadastro de um processo não inicia uma consulta automaticamente: use a tela Inventário SEI. A pesquisa pública por número pode exigir verificação Cloudflare; o aplicativo sinaliza essa condição e aceita o link público da página de listagem obtido pelo usuário no navegador.
 
 A cobertura se refere aos PDFs recebidos. O aplicativo não presume que um arquivo contenha a íntegra do processo.
 
@@ -81,6 +87,24 @@ Depois, abra **http://analisei:8001**. O configurador não inicia o Docker nem i
 
 Como alternativa manual, acrescente `127.0.0.1 analisei` a `C:\Windows\System32\drivers\etc\hosts`, usando um editor aberto como administrador. Para desfazer, remova somente a entrada `analisei` criada pelo configurador e execute `ipconfig /flushdns`.
 
+## Consultar o inventário SEI
+
+1. Cadastre os processos na sua área de análise, com órgão **Anatel**.
+2. Abra **Inventário SEI**, selecione um processo ou um lote de até 20 e clique em **Consultar SEI**.
+3. Se aparecer **Verificação necessária**, use **Abrir pesquisa pública**, consulte o número e abra o resultado do processo no site da Anatel.
+4. Copie o endereço da página **Pesquisa Processual**, que contém a lista dos documentos. Selecione esse processo no AnaliSEI, cole o endereço em **Link público da listagem** e consulte novamente.
+5. As atualizações seguintes reutilizam o último link público válido. Caso a origem expire ou invalide o link, obtenha um novo pela consulta pública.
+
+A consulta registra somente metadados: número SEI, tipo/descrição, datas, unidade, acesso observado e link, quando disponíveis. Documentos restritos e processos relacionados permanecem no inventário; um processo relacionado não é incorporado automaticamente à análise. Diferenças de contagem geram **Listagem parcial**, sem presumir que os itens anteriores desapareceram.
+
+Use **Ler texto** para obter somente o documento escolhido. O leitor exibe texto e tabelas sem gerar PDF, remove conteúdo ativo do HTML e informa a data e a referência da consulta. Documentos externos em PDF ou outro formato são abertos pela opção **Abrir no SEI**; o aplicativo não baixa esses arquivos automaticamente.
+
+O texto consultado é comprimido em cache por até 24 horas. O limite padrão é de 25 MB de cache por análise; as entradas temporárias mais antigas podem ser removidas para respeitá-lo. **Salvar texto offline** preserva a versão escolhida, sua origem, data e hash. **Limpar cache** preserva o inventário, os PDFs importados e todas as versões explicitamente salvas; estas não entram na cota temporária.
+
+A busca do inventário consulta apenas metadados. A busca nos PDFs continua na tela **Documentos**. Busca no teor dos textos HTML e consultas por IA ainda não estão disponíveis. Quando uma segmentação de PDF informar o mesmo número SEI e estiver vinculada ao mesmo processo, o inventário oferece **Abrir no PDF importado**.
+
+Configurações opcionais em `.env`: `SEI_CACHE_MB=25` (entre 1 e 500 MB) e `SEI_CACHE_HOURS=24` (entre 1 e 168 horas). Execute novamente o Compose para aplicar.
+
 ## Desenvolvimento sem Docker
 
 Pré-requisitos: Python 3.12+, Node.js 24 e, para OCR, Tesseract com o idioma português. PDFs textuais podem ser lidos sem Tesseract; páginas cujo OCR falhar são explicitamente registradas como leitura parcial.
@@ -130,6 +154,8 @@ Abra **http://localhost:5173**. O Vite encaminha `/api` para o backend. O modo l
 Para servir a interface compilada pela API, execute `npm run build` e configure `WEB_DIR` com o caminho absoluto de `frontend/dist` antes de iniciar a API.
 
 ## Verificações
+
+Evidências e limites desta etapa: [Validação da versão 0.2](docs/VALIDACAO_V0_2.md).
 
 Em `backend/`:
 

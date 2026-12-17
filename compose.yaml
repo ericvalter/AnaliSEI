@@ -10,6 +10,8 @@ x-app: &app
     OCR_LANG: ${OCR_LANG:-por}
     MAX_FILE_MB: ${MAX_FILE_MB:-50}
     MAX_PAGES: ${MAX_PAGES:-1000}
+    SEI_CACHE_MB: ${SEI_CACHE_MB:-25}
+    SEI_CACHE_HOURS: ${SEI_CACHE_HOURS:-24}
   volumes:
     - documents:/data
   restart: unless-stopped

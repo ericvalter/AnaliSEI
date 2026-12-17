@@ -840,6 +840,189 @@ tr:hover td {
   align-items: center;
   gap: 12px;
 }
+.sei-consult {
+  margin: 18px 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.sei-consult-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sei-consult-row label {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+}
+.sei-link {
+  text-decoration: none;
+}
+.sei-url-label {
+  margin-top: 18px;
+}
+.sei-hint {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #7c8970;
+  margin-top: 10px;
+}
+.sei-current-queries {
+  display: grid;
+  gap: 8px;
+  margin-top: 15px;
+}
+.sei-query {
+  padding: 12px;
+  background: #f1f6e9;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.sei-query span,
+.sei-query small {
+  display: block;
+  margin-top: 5px;
+}
+.sei-query.failed,
+.sei-query.partial,
+.sei-query.interaction_required,
+.sei-query.not_found {
+  background: #fbf3e8;
+  color: #856945;
+}
+.sei-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 15px;
+}
+.sei-checkbox input {
+  width: auto;
+  margin: 0;
+}
+.sei-table {
+  min-width: 760px;
+}
+.sei-table td {
+  vertical-align: top;
+  font-size: 12px;
+}
+.sei-table td:first-child {
+  min-width: 220px;
+}
+.sei-meta {
+  display: block;
+  margin-top: 6px;
+  color: #8a967d;
+  line-height: 1.6;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+.sei-item-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 130px;
+}
+.sei-item-actions a,
+.sei-reader-tools a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #647e51;
+  text-decoration: none;
+}
+.sei-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.sei-badges span {
+  padding: 3px 7px;
+  background: #edf2e6;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #698252;
+}
+.sei-history {
+  padding: 15px 0;
+  font-size: 12px;
+}
+.sei-history summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.sei-history article {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sei-history article span {
+  display: block;
+  margin-top: 6px;
+  color: #7c8970;
+}
+.sei-text-dialog {
+  width: min(1050px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.sei-reader-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 15px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sei-text-content {
+  margin: 20px auto;
+  padding: 22px;
+  max-width: 850px;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  font-size: 14px;
+  color: #35432c;
+}
+.sei-text-content p,
+.sei-text-content div {
+  margin: 12px 0;
+}
+.sei-text-content table {
+  display: block;
+  overflow-x: auto;
+  width: 100%;
+  border-collapse: collapse;
+  margin: 20px 0;
+}
+.sei-text-content td,
+.sei-text-content th {
+  border: 1px solid #cbd4c2;
+  padding: 10px;
+  font-size: 13px;
+  white-space: normal;
+}
+.sei-text-content h1,
+.sei-text-content h2,
+.sei-text-content h3 {
+  margin: 18px 0;
+}
+.sei-reference {
+  padding: 15px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.sei-reference p {
+  margin-top: 8px;
+}
 .coverage-card > p {
   font-size: 11px;
   color: #a1aa95;

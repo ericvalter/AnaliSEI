@@ -1,0 +1,561 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  CircleAlert,
+  ExternalLink,
+  LoaderCircle,
+  RefreshCw,
+  Save,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { api, json, type Process, type SeiCollection, type SeiItem, type SeiText } from './api';
+
+const SEARCH_URL =
+  'https://sei.anatel.gov.br/sei/modulos/pesquisa/md_pesq_processo_pesquisar.php?acao_externa=protocolo_pesquisar&acao_origem_externa=protocolo_pesquisar&id_orgao_acesso_externo=0';
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
+const dateTime = (value: number) => new Date(value * 1000).toLocaleString('pt-BR');
+const statuses: Record<string, string> = {
+  queued: 'Aguardando',
+  running: 'Consultando',
+  completed: 'Inventário atualizado',
+  partial: 'Listagem parcial',
+  failed: 'Falha na consulta',
+  not_found: 'Processo não localizado',
+  interaction_required: 'Verificação necessária',
+};
+
+export function SeiInventory({
+  base,
+  processes,
+  addProcess,
+  openPdf,
+}: {
+  base: string;
+  processes: Process[];
+  addProcess: () => void;
+  openPdf: (sourceId: string, page: number) => void;
+}) {
+  const [items, setItems] = useState<SeiItem[]>([]);
+  const [collections, setCollections] = useState<SeiCollection[]>([]);
+  const [total, setTotal] = useState(0);
+  const [processId, setProcessId] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [q, setQ] = useState('');
+  const [query, setQuery] = useState('');
+  const [missing, setMissing] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [reader, setReader] = useState<{ item: SeiItem; version?: string } | null>(null);
+  const sequence = useRef(0);
+  const anatel = processes.filter((p) => p.installation.trim().toLowerCase() === 'anatel');
+
+  const refresh = useCallback(async () => {
+    const current = ++sequence.current;
+    const params = new URLSearchParams({
+      q: query,
+      process_id: processId,
+      include_missing: String(missing),
+      offset: String(offset),
+      limit: '30',
+    });
+    const [result, history] = await Promise.all([
+      api<{ items: SeiItem[]; total: number }>(`${base}/sei-items?${params}`),
+      api<SeiCollection[]>(`${base}/sei-collections`),
+    ]);
+    if (current !== sequence.current) return;
+    setItems(result.items);
+    setTotal(result.total);
+    setCollections(history);
+  }, [base, query, processId, missing, offset]);
+
+  useEffect(() => {
+    refresh().catch((e) => setError(errorText(e)));
+    return () => {
+      sequence.current++;
+    };
+  }, [refresh]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(q);
+      setOffset(0);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+  const pending = collections.some((c) => ['queued', 'running'].includes(c.status));
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setInterval(() => refresh().catch((e) => setError(errorText(e))), 2000);
+    return () => window.clearInterval(timer);
+  }, [pending, refresh]);
+
+  async function collect() {
+    const ids = processId ? [processId] : anatel.map((p) => p.id);
+    if (!ids.length) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api(
+        `${base}/sei-collections`,
+        json('POST', { process_ids: ids, source_url: sourceUrl.trim() }),
+      );
+      await refresh();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearCache() {
+    if (
+      !window.confirm(
+        'Limpar os textos temporários desta análise? O inventário, os PDFs importados e os textos salvos para uso offline serão preservados.',
+      )
+    )
+      return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api<{ message: string }>(`${base}/sei-cache`, { method: 'DELETE' });
+      setNotice(result.message);
+      await refresh();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="info">
+        <CircleAlert size={18} />
+        <span>
+          Consulte primeiro a listagem. O conteúdo é obtido apenas ao abrir um documento. A busca
+          abaixo consulta os metadados do inventário.
+        </span>
+      </div>
+      <section className="sei-consult">
+        <div className="sei-consult-row">
+          <label>
+            Processos da Anatel
+            <select
+              aria-label="Processo para consulta SEI"
+              value={processId}
+              onChange={(e) => {
+                setProcessId(e.target.value);
+                setSourceUrl('');
+                setOffset(0);
+              }}
+            >
+              <option value="">Todos os processos da Anatel</option>
+              {anatel.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.number}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="primary"
+            disabled={busy || !anatel.length || (!processId && anatel.length > 20)}
+            onClick={collect}
+          >
+            {busy ? <LoaderCircle className="spin" size={17} /> : <RefreshCw size={17} />}Consultar
+            SEI
+          </button>
+          <a
+            className="secondary sei-link"
+            href={SEARCH_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ExternalLink size={16} />
+            Abrir pesquisa pública
+          </a>
+        </div>
+        {!anatel.length && (
+          <p className="sei-hint">
+            Cadastre um processo da Anatel para consultar a listagem.{' '}
+            <button className="text-btn" onClick={addProcess}>
+              Cadastrar processo
+            </button>
+          </p>
+        )}
+        {!processId && anatel.length > 20 && (
+          <p className="sei-hint">
+            Selecione um processo para consultar. O limite por lote é de 20 processos.
+          </p>
+        )}
+        <label className="sei-url-label">
+          Link público da listagem (opcional)
+          <input
+            type="url"
+            aria-label="Link público da listagem"
+            placeholder="Selecione um processo e cole o endereço da página Pesquisa Processual do SEI"
+            value={sourceUrl}
+            disabled={!processId || busy}
+            onChange={(e) => setSourceUrl(e.target.value)}
+          />
+        </label>
+        <p className="sei-hint">
+          Se a pesquisa por número pedir verificação, abra a pesquisa pública, localize o processo e
+          copie o endereço da página que lista os documentos. Informe esse link acima. As próximas
+          atualizações reutilizam o link enquanto ele estiver válido.
+        </p>
+        {collections.length > 0 && (
+          <div className="sei-current-queries" aria-live="polite">
+            {collections
+              .filter((c, i, rows) => rows.findIndex((r) => r.process_id === c.process_id) === i)
+              .filter((c) => !processId || c.process_id === processId)
+              .map((c) => (
+                <div key={c.id} className={`sei-query ${c.status}`}>
+                  <strong>
+                    {c.process_number} · {statuses[c.status] || c.status}
+                  </strong>
+                  <span>{c.message}</span>
+                  <small>{dateTime(c.updated_at)}</small>
+                </div>
+              ))}
+          </div>
+        )}
+      </section>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <div className="info" role="status">
+          {notice}
+        </div>
+      )}
+      <div className="catalogue-toolbar">
+        <label className="search-field">
+          <Search size={18} />
+          <input
+            aria-label="Buscar no inventário SEI"
+            placeholder="Número SEI, tipo, descrição ou unidade…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <button className="secondary" onClick={clearCache} disabled={busy}>
+          <Trash2 size={15} />
+          Limpar cache
+        </button>
+      </div>
+      <label className="sei-checkbox">
+        <input
+          type="checkbox"
+          checked={missing}
+          onChange={(e) => {
+            setMissing(e.target.checked);
+            setOffset(0);
+          }}
+        />
+        Mostrar itens ausentes da última listagem completa
+      </label>
+      <section className="catalogue">
+        <div className="section-bar">
+          <span>
+            <strong>{total}</strong> itens no inventário
+          </span>
+          <span>Conteúdo sob demanda</span>
+        </div>
+        {!items.length ? (
+          <div className="empty">
+            <BookOpen size={28} />
+            <h2>Nenhum item listado</h2>
+            <p>
+              Consulte os processos ou ajuste os filtros. Nenhum documento será baixado em lote.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table className="sei-table">
+                <thead>
+                  <tr>
+                    <th>DOCUMENTO / PROCESSO</th>
+                    <th>DATAS E UNIDADE</th>
+                    <th>ACESSO E ARMAZENAMENTO</th>
+                    <th>AÇÕES</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.title || 'Sem descrição'}</strong>
+                        <small className="sei-meta">
+                          {item.kind === 'process' ? 'Processo relacionado' : 'SEI nº'}{' '}
+                          {item.number}
+                        </small>
+                        <small className="sei-meta">No processo {item.process_number}</small>
+                        <div className="sei-badges">
+                          {item.change === 'new' && <span>Novo</span>}
+                          {item.change === 'changed' && <span>Atualizado</span>}
+                          {!item.present && <span>Ausente da última listagem</span>}
+                        </div>
+                      </td>
+                      <td>
+                        {item.document_date || 'Data não informada'}
+                        <small className="sei-meta">
+                          Inclusão: {item.included_date || 'não informada'}
+                        </small>
+                        <small className="sei-meta">{item.unit || 'Unidade não informada'}</small>
+                      </td>
+                      <td>
+                        <span>
+                          {item.access === 'restricted'
+                            ? 'Acesso restrito'
+                            : item.url
+                              ? 'Link disponível'
+                              : 'Acesso não verificado'}
+                        </span>
+                        <small className="sei-meta">
+                          {{
+                            saved: 'Texto salvo offline',
+                            cached: 'Texto em cache',
+                            listed: 'Apenas listado',
+                          }[item.storage] || 'Apenas listado'}
+                        </small>
+                        {item.restriction && (
+                          <small className="sei-meta" title={item.restriction}>
+                            {item.restriction}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        <div className="sei-item-actions">
+                          {item.kind === 'document' &&
+                            item.access === 'linked' &&
+                            Boolean(item.present) && (
+                              <button className="text-btn" onClick={() => setReader({ item })}>
+                                <BookOpen size={15} />
+                                Ler texto
+                              </button>
+                            )}
+                          {item.saved_versions.length > 0 && (
+                            <button
+                              className="text-btn"
+                              onClick={() =>
+                                setReader({ item, version: item.saved_versions[0].id })
+                              }
+                            >
+                              Abrir texto salvo
+                            </button>
+                          )}
+                          {item.url && (
+                            <a href={item.url} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink size={14} />
+                              Abrir no SEI
+                            </a>
+                          )}
+                          {item.pdf_matches.map((match) => (
+                            <button
+                              key={match.source_id + match.page}
+                              className="text-btn"
+                              onClick={() => openPdf(match.source_id, match.page)}
+                            >
+                              Abrir no PDF importado
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="pagination">
+              <span>
+                {offset + 1}–{Math.min(offset + items.length, total)} de {total}
+              </span>
+              <div>
+                <button
+                  className="text-btn"
+                  disabled={!offset}
+                  onClick={() => setOffset(Math.max(0, offset - 30))}
+                >
+                  Anterior
+                </button>
+                <button
+                  className="text-btn"
+                  disabled={offset + 30 >= total}
+                  onClick={() => setOffset(offset + 30)}
+                >
+                  Próxima
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+      {collections.length > 0 && (
+        <details className="sei-history">
+          <summary>Histórico das consultas</summary>
+          {collections.map((c) => (
+            <article key={c.id}>
+              <strong>
+                {c.process_number} · {statuses[c.status] || c.status}
+              </strong>
+              <span>
+                {dateTime(c.created_at)} · {c.message}
+              </span>
+            </article>
+          ))}
+        </details>
+      )}
+      {reader && (
+        <TextReader
+          key={reader.item.id + (reader.version || '')}
+          base={base}
+          item={reader.item}
+          version={reader.version}
+          close={() => setReader(null)}
+          updated={refresh}
+        />
+      )}
+    </>
+  );
+}
+
+function TextReader({
+  base,
+  item,
+  version,
+  close,
+  updated,
+}: {
+  base: string;
+  item: SeiItem;
+  version?: string;
+  close: () => void;
+  updated: () => Promise<void>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [content, setContent] = useState<SeiText | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    let active = true;
+    const prefix = `${base}/sei-items/${item.id}`;
+    const request = version
+      ? api<SeiText>(`${prefix}/contents/${version}`)
+      : api<SeiText>(`${prefix}/read`, { method: 'POST' });
+    request
+      .then((result) => {
+        if (active) {
+          setContent(result);
+          updated().catch(() => {});
+        }
+      })
+      .catch((e) => {
+        if (active) setError(errorText(e));
+      });
+    return () => {
+      active = false;
+      element?.close();
+    };
+  }, [base, item.id, version]);
+  async function keep() {
+    if (!content) return;
+    setBusy(true);
+    setError('');
+    try {
+      setContent(
+        await api<SeiText>(`${base}/sei-items/${item.id}/contents/${content.id}/keep`, {
+          method: 'POST',
+        }),
+      );
+      await updated();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog
+      className="sei-text-dialog"
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      aria-label={`Leitor de texto SEI ${item.number}`}
+    >
+      <div className="modal-header">
+        <div>
+          <span className="eyebrow">SEI Nº {item.number}</span>
+          <h2>{item.title}</h2>
+          <p>
+            {item.process_number} ·{' '}
+            {content ? `Consultado em ${dateTime(content.fetched_at)}` : 'Obtendo texto…'}
+          </p>
+        </div>
+        <button className="icon-btn" aria-label="Fechar leitor de texto" onClick={close}>
+          <X size={20} />
+        </button>
+      </div>
+      <div className="sei-reader-tools">
+        <button className="text-btn" onClick={close}>
+          <ArrowLeft size={16} />
+          Voltar ao inventário
+        </button>
+        {item.url && (
+          <a href={item.url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={15} />
+            Abrir original no SEI
+          </a>
+        )}
+        {content && (
+          <button className="secondary" onClick={keep} disabled={busy || content.saved}>
+            {busy ? <LoaderCircle className="spin" size={16} /> : <Save size={16} />}
+            {content.saved ? 'Texto salvo offline' : 'Salvar texto offline'}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {!content && !error && (
+        <div className="empty">
+          <LoaderCircle className="spin" size={25} />
+          <p>Lendo o documento solicitado…</p>
+        </div>
+      )}
+      {content && (
+        <>
+          <div className="sei-text-content" dangerouslySetInnerHTML={{ __html: content.html }} />
+          <details className="sei-reference">
+            <summary>Referência da consulta</summary>
+            <p>
+              SEI nº {item.number} · {dateTime(content.fetched_at)}
+            </p>
+            <p className="hash">SHA-256: {content.sha256}</p>
+            <p>
+              Representação textual para leitura.{' '}
+              {content.saved
+                ? 'Esta versão foi preservada para uso offline.'
+                : 'Este texto está em cache temporário. Salve para preservar esta versão.'}
+            </p>
+          </details>
+        </>
+      )}
+    </dialog>
+  );
+}

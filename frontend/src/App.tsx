@@ -15,6 +15,7 @@ import {
   Layers3,
   LayoutDashboard,
   LoaderCircle,
+  ListTree,
   Plus,
   Search,
   ShieldCheck,
@@ -39,8 +40,9 @@ import {
   type Source,
 } from './api';
 import { PdfReader } from './PdfReader';
+import { SeiInventory } from './SeiInventory';
 
-type View = 'documents' | 'processes' | 'coverage';
+type View = 'documents' | 'processes' | 'coverage' | 'sei';
 type ModalName = 'analysis' | 'process' | 'import' | null;
 const date = (value: number) => new Date(value * 1000).toLocaleDateString('pt-BR');
 const bytes = (value: number) =>
@@ -321,6 +323,16 @@ export default function App() {
             Processos<span>{processes.length}</span>
           </button>
           <button
+            className={view === 'sei' ? 'nav-item active' : 'nav-item'}
+            onClick={() => {
+              setView('sei');
+              setSelected('');
+            }}
+          >
+            <ListTree size={19} />
+            Inventário SEI
+          </button>
+          <button
             className={view === 'coverage' ? 'nav-item active' : 'nav-item'}
             onClick={() => {
               setView('coverage');
@@ -339,7 +351,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <span className="local-dot" />
           <div>
-            Ambiente local<small>Catálogo e leitura · v0.1</small>
+            Ambiente local<small>Catálogo e inventário · v0.2</small>
           </div>
           <ShieldCheck size={19} />
         </div>
@@ -426,29 +438,37 @@ export default function App() {
                     ? 'SEU ACERVO, CONECTADO'
                     : view === 'processes'
                       ? 'CONTEXTO DO TRABALHO'
-                      : 'TRANSPARÊNCIA DA LEITURA'}
+                      : view === 'sei'
+                        ? 'PRIMEIRO A LISTAGEM, DEPOIS A LEITURA'
+                        : 'TRANSPARÊNCIA DA LEITURA'}
                 </span>
                 <h1>
                   {view === 'documents'
                     ? 'Documentos'
                     : view === 'processes'
                       ? 'Processos da análise'
-                      : 'Importações e cobertura'}
+                      : view === 'sei'
+                        ? 'Inventário SEI'
+                        : 'Importações e cobertura'}
                 </h1>
                 <p>
                   {view === 'documents'
                     ? 'Explore os documentos de todos os processos em um só lugar.'
                     : view === 'processes'
                       ? 'Organize os processos que fazem parte deste trabalho.'
-                      : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
+                      : view === 'sei'
+                        ? 'Liste os documentos da Anatel e abra somente o que precisar.'
+                        : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
                 </p>
               </div>
               <button
                 className="primary"
-                onClick={() => setModal(view === 'processes' ? 'process' : 'import')}
+                onClick={() =>
+                  setModal(view === 'processes' || view === 'sei' ? 'process' : 'import')
+                }
               >
                 <Plus size={18} />
-                {view === 'processes' ? 'Adicionar processo' : 'Importar PDFs'}
+                {view === 'processes' || view === 'sei' ? 'Adicionar processo' : 'Importar PDFs'}
               </button>
             </div>
             {current.objective && (
@@ -457,32 +477,46 @@ export default function App() {
                 {current.objective}
               </p>
             )}
-            <section className="stats" aria-label="Resumo da análise">
-              <Stat
-                icon={<FolderOpen size={19} />}
-                label="Processos cadastrados"
-                value={processes.length}
-                sub="Vinculados a esta análise"
+            {view !== 'sei' && (
+              <section className="stats" aria-label="Resumo da análise">
+                <Stat
+                  icon={<FolderOpen size={19} />}
+                  label="Processos cadastrados"
+                  value={processes.length}
+                  sub="Vinculados a esta análise"
+                />
+                <Stat
+                  icon={<FileText size={19} />}
+                  label="Arquivos recebidos"
+                  value={sources.length}
+                  sub={`${receivedPages.toLocaleString('pt-BR')} páginas nos PDFs`}
+                />
+                <Stat
+                  icon={<BookOpen size={19} />}
+                  label="Páginas com texto útil"
+                  value={readable}
+                  sub={`${receivedPages ? Math.round((readable / receivedPages) * 100) : 0}% das páginas recebidas`}
+                />
+                <Stat
+                  icon={<CircleAlert size={19} />}
+                  label="Arquivos com pendências"
+                  value={trouble}
+                  sub={pending ? 'Há arquivos em processamento' : 'Confira em importações'}
+                />
+              </section>
+            )}
+            {view === 'sei' && (
+              <SeiInventory
+                key={analysisId}
+                base={base}
+                processes={processes}
+                addProcess={() => setModal('process')}
+                openPdf={(sourceId, number) => {
+                  const source = sources.find((s) => s.id === sourceId);
+                  if (source) open(source, number);
+                }}
               />
-              <Stat
-                icon={<FileText size={19} />}
-                label="Arquivos recebidos"
-                value={sources.length}
-                sub={`${receivedPages.toLocaleString('pt-BR')} páginas nos PDFs`}
-              />
-              <Stat
-                icon={<BookOpen size={19} />}
-                label="Páginas com texto útil"
-                value={readable}
-                sub={`${receivedPages ? Math.round((readable / receivedPages) * 100) : 0}% das páginas recebidas`}
-              />
-              <Stat
-                icon={<CircleAlert size={19} />}
-                label="Arquivos com pendências"
-                value={trouble}
-                sub={pending ? 'Há arquivos em processamento' : 'Confira em importações'}
-              />
-            </section>
+            )}
             {view === 'documents' && (
               <>
                 <div className="catalogue-toolbar">
@@ -974,7 +1008,8 @@ function ProcessModal({
         <div className="info">
           <CircleAlert size={17} />
           <span>
-            Este cadastro é manual. A busca e o download no SEI serão adicionados na próxima etapa.
+            Depois do cadastro, use Inventário SEI para consultar a listagem pública da Anatel. Os
+            documentos são abertos somente quando você solicitar.
           </span>
         </div>
         {error && (

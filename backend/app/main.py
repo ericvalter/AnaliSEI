@@ -30,6 +30,7 @@ from .models import (
     analysis_processes,
 )
 from .processing import normalized, original_path, segment_suggestions
+from .sei_routes import router as sei_router
 
 
 @asynccontextmanager
@@ -40,7 +41,8 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="AnaliSEI", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="AnaliSEI", version="0.2.0", lifespan=lifespan)
+app.include_router(sei_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -158,7 +160,7 @@ def health(db: DBSession = DB):
         "status": "ok",
         "version": app.version,
         "task_mode": config.TASK_MODE,
-        "sei_collection_available": False,
+        "sei_collection_available": True,
     }
 
 
