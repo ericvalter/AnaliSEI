@@ -9,7 +9,7 @@ from sqlalchemy import event, func, select
 
 from app import config, processing
 from app.database import Session
-from app.models import Job, Page
+from app.models import Document, Job, Note, Page, Source
 from app.processing import original_path, process_job
 
 
@@ -428,3 +428,74 @@ def test_failed_write_is_logged_and_celery_reports_failure_then_retry_resumes(cl
         assert len(page_ids) == 7
         assert saved_ids <= page_ids
     assert client.get(base + f"/sources/{item['source_id']}/file").content == data
+
+
+def test_delete_import_cleans_analysis_records_and_allows_reimport(client):
+    base = area(client)
+    data = pdf_bytes(["Conteúdo do PDF antigo a ser removido da análise."])
+    item = processed(client, base, data)
+    prefix = base + f"/sources/{item['source_id']}"
+    assert (
+        client.post(prefix + "/notes", json={"page": 1, "body": "Observação antiga."}).status_code
+        == 201
+    )
+    assert client.delete(prefix).status_code == 200
+    assert client.get(base + "/sources").json() == []
+    assert client.get(base + "/documents").json()["total"] == 0
+    for suffix in ("file", "notes", "segments", "pages/1"):
+        assert client.get(prefix + "/" + suffix).status_code == 404
+    with Session() as db:
+        assert db.get(Source, item["source_id"]) is None
+        for model in (Document, Job, Note, Page):
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(model)
+                    .where(model.source_id == item["source_id"])
+                )
+                == 0
+            )
+    fresh = processed(client, base, data)
+    assert fresh["status"] == "accepted"
+    assert fresh["source_id"] != item["source_id"]
+    assert fresh["job_id"] != item["job_id"]
+    assert client.get(base + "/sources").json()[0]["job"]["status"] == "completed"
+    assert client.get(base + f"/sources/{fresh['source_id']}/file").content == data
+
+
+def test_delete_import_is_scoped_and_preserves_shared_original(client):
+    a, b = area(client, "A"), area(client, "B")
+    data = pdf_bytes(["Original compartilhado entre duas áreas de análise."])
+    first = processed(client, a, data)
+    other = processed(client, b, data)
+    assert client.delete(b + f"/sources/{first['source_id']}").status_code == 404
+    assert len(client.get(a + "/sources").json()) == 1
+    assert client.delete(a + f"/sources/{first['source_id']}").status_code == 200
+    assert client.get(b + f"/sources/{other['source_id']}/file").content == data
+    assert client.get(b + "/sources").json()[0]["job"]["status"] == "completed"
+    assert client.get(b + "/documents").json()["total"] == 1
+
+
+def test_delete_queued_import_does_not_reappear_when_worker_receives_old_task(client):
+    base = area(client)
+    item = upload(client, base)
+    assert client.delete(base + f"/sources/{item['source_id']}").status_code == 200
+    assert process_job(item["job_id"]) is None
+    assert client.get(base + "/sources").json() == []
+
+
+def test_delete_during_extraction_stops_worker_without_recreating_pages(client, monkeypatch):
+    base = area(client)
+    item = upload(client, base)
+    extract = processing.extract_page
+
+    def delete_while_reading(page):
+        assert client.delete(base + f"/sources/{item['source_id']}").status_code == 200
+        return extract(page)
+
+    monkeypatch.setattr(processing, "extract_page", delete_while_reading)
+    assert process_job(item["job_id"]) is None
+    assert client.get(base + "/sources").json() == []
+    with Session() as db:
+        assert db.scalar(select(func.count(Page.id))) == 0
+        assert db.get(Job, item["job_id"]) is None

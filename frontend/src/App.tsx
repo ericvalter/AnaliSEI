@@ -19,6 +19,7 @@ import {
   Search,
   ShieldCheck,
   Split,
+  Trash2,
   UploadCloud,
   X,
   ZoomIn,
@@ -46,6 +47,14 @@ const bytes = (value: number) =>
   `${(value / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
+
+function confirmDeletePdf(filename: string) {
+  return window.confirm(
+    `Excluir "${filename}" desta análise?\n\n` +
+      'A leitura em andamento será interrompida. As páginas extraídas, a separação de documentos e as observações deste PDF serão removidas desta análise.\n\n' +
+      'Outras análises não serão alteradas. Depois você poderá importar o PDF novamente.',
+  );
+}
 
 function Modal({
   title,
@@ -117,6 +126,7 @@ export default function App() {
   const [offset, setOffset] = useState(0);
   const [tick, setTick] = useState(0);
   const [selected, setSelected] = useState('');
+  const [deleting, setDeleting] = useState('');
   const [page, setPage] = useState(1);
   const current = analyses.find((a) => a.id === analysisId);
   const selectedSource = sources.find((s) => s.id === selected);
@@ -224,6 +234,25 @@ export default function App() {
     setSelected(source.id);
     setPage(number);
   };
+
+  async function deletePdf(source: Source) {
+    if (!confirmDeletePdf(source.filename)) return;
+    const id = analysisId;
+    setDeleting(source.id);
+    setError('');
+    try {
+      await api(`${base}/sources/${source.id}`, { method: 'DELETE' });
+      if (activeId.current !== id) return;
+      setSources((rows) => rows.filter((s) => s.id !== source.id));
+      setSelected((value) => (value === source.id ? '' : value));
+      setOffset(0);
+      await refresh(id);
+    } catch (e) {
+      if (activeId.current === id) setError(errorText(e));
+    } finally {
+      setDeleting('');
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -704,20 +733,37 @@ export default function App() {
                             {s.job.readable_pages} com texto útil · {s.job.processed_pages}/
                             {s.page_count} processadas
                           </span>
-                          <button
-                            className="text-btn"
-                            disabled={['queued', 'running'].includes(s.job.status)}
-                            onClick={async () => {
-                              try {
-                                await api(`${base}/sources/${s.id}/retry`, { method: 'POST' });
-                                await refresh();
-                              } catch (e) {
-                                setError(errorText(e));
+                          <div className="source-actions">
+                            <button
+                              className="text-btn"
+                              disabled={
+                                Boolean(deleting) || ['queued', 'running'].includes(s.job.status)
                               }
-                            }}
-                          >
-                            Tentar leitura novamente
-                          </button>
+                              onClick={async () => {
+                                try {
+                                  await api(`${base}/sources/${s.id}/retry`, { method: 'POST' });
+                                  await refresh();
+                                } catch (e) {
+                                  setError(errorText(e));
+                                }
+                              }}
+                            >
+                              Tentar leitura novamente
+                            </button>
+                            <button
+                              type="button"
+                              className="text-btn danger"
+                              disabled={Boolean(deleting)}
+                              onClick={() => deletePdf(s)}
+                            >
+                              {deleting === s.id ? (
+                                <LoaderCircle className="spin" size={15} />
+                              ) : (
+                                <Trash2 size={15} />
+                              )}
+                              {deleting === s.id ? 'Excluindo…' : 'Excluir PDF'}
+                            </button>
+                          </div>
                         </div>
                         <p>{s.job.message}</p>
                       </article>
@@ -965,6 +1011,30 @@ function ImportModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [items, setItems] = useState<ImportItem[]>([]);
+  async function deletePrevious(item: ImportItem) {
+    if (!item.source_id || !confirmDeletePdf(item.filename)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`${base}/sources/${item.source_id}`, { method: 'DELETE' });
+      setItems((rows) =>
+        rows.map((row) =>
+          row.source_id === item.source_id
+            ? {
+                ...row,
+                status: 'deleted',
+                message: 'PDF antigo excluído. Selecione o arquivo para importar novamente.',
+              }
+            : row,
+        ),
+      );
+      await imported();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!files.length) return;
@@ -1029,6 +1099,7 @@ function ImportModal({
             disabled={busy}
             onChange={(e) => {
               setFiles(Array.from(e.target.files || []));
+              e.target.value = '';
               setItems([]);
             }}
           />
@@ -1048,12 +1119,27 @@ function ImportModal({
           <ul className="import-results" aria-live="polite">
             {items.map((item, i) => (
               <li key={i} className={item.status === 'rejected' ? 'rejected' : ''}>
-                {item.status === 'accepted' ? <Check size={17} /> : <CircleAlert size={17} />}
+                {['accepted', 'deleted'].includes(item.status) ? (
+                  <Check size={17} />
+                ) : (
+                  <CircleAlert size={17} />
+                )}
                 <div>
                   <strong>{item.filename}</strong>
                   <span>
                     {item.message || 'Recebido. Acompanhe a leitura em Importações e cobertura.'}
                   </span>
+                  {item.status === 'duplicate' && item.source_id && (
+                    <button
+                      type="button"
+                      className="text-btn danger"
+                      disabled={busy}
+                      onClick={() => deletePrevious(item)}
+                    >
+                      <Trash2 size={15} />
+                      Excluir PDF antigo
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

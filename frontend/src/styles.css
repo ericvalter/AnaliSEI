@@ -834,6 +834,12 @@ tr:hover td {
   font-size: 11px;
   color: #8b9a7d;
 }
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
 .coverage-card > p {
   font-size: 11px;
   color: #a1aa95;
@@ -1023,6 +1029,10 @@ dialog select {
 }
 .import-results svg {
   flex-shrink: 0;
+}
+.import-results .text-btn {
+  margin-top: 10px;
+  font-size: 11px;
 }
 .segment-list {
   display: grid;

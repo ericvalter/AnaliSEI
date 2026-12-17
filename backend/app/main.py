@@ -44,7 +44,7 @@ app = FastAPI(title="AnaliSEI", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET", "POST", "PUT", "PATCH"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
 DB = Depends(get_db)
@@ -292,7 +292,7 @@ def import_files(
                         "filename": filename,
                         "status": "duplicate",
                         "source_id": previous.id,
-                        "message": "Arquivo já importado nesta análise. Confira o vínculo com o processo no leitor.",
+                        "message": "Arquivo já importado nesta análise. Exclua o PDF antigo se quiser importar novamente.",
                     }
                 )
                 continue
@@ -361,6 +361,20 @@ def import_files(
             Path(temporary).unlink(missing_ok=True)
             upload.file.close()
     return {"items": results}
+
+
+@app.delete("/api/v1/analyses/{analysis_id}/sources/{source_id}")
+def delete_source(analysis_id: str, source_id: str, db: DBSession = DB):
+    source_in(db, analysis_id, source_id)
+    # Serialize with the worker's page writes before removing the job and its source.
+    db.scalar(select(Job).where(Job.source_id == source_id).with_for_update())
+    for model in (Note, Page, Document, Job):
+        db.execute(delete(model).where(model.source_id == source_id))
+    db.execute(delete(Source).where(Source.id == source_id, Source.analysis_id == analysis_id))
+    db.commit()
+    # Immutable original bytes may be shared with another analysis or an in-flight import.
+    # Keep them in the archive; a new import creates fresh records and processing state.
+    return {"message": "PDF excluído desta análise. Você pode importar o arquivo novamente."}
 
 
 @app.post("/api/v1/analyses/{analysis_id}/sources/{source_id}/retry", status_code=202)

@@ -179,10 +179,36 @@ def run():
                         "({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({tag:e.tagName,class:e.className,right:e.getBoundingClientRect().right})).slice(0,15)})"
                     )
                     assert overflow["scroll"] <= overflow["width"], overflow
+                    page.set_viewport_size({"width": 1440, "height": 1000})
+                    page.get_by_role("button", name="Importar PDFs", exact=True).click()
+                    page.get_by_label("Selecionar arquivos PDF").set_input_files(str(original))
+                    page.get_by_role("button", name="Importar 1 PDF", exact=True).click()
+                    delete_old = page.get_by_role("button", name="Excluir PDF antigo", exact=True)
+                    delete_old.wait_for()
+                    page.once("dialog", lambda dialog: dialog.dismiss())
+                    delete_old.click()
+                    assert delete_old.is_visible()
+                    page.once("dialog", lambda dialog: dialog.accept())
+                    delete_old.click()
+                    page.get_by_text("PDF antigo excluído.", exact=False).wait_for()
+                    page.get_by_label("Selecionar arquivos PDF").set_input_files(str(original))
+                    page.get_by_role("button", name="Importar 1 PDF", exact=True).click()
+                    page.get_by_text("Recebido. Acompanhe a leitura", exact=False).wait_for()
+                    page.get_by_role("button", name="Concluir", exact=True).click()
+                    page.get_by_text("Leitura concluída", exact=True).first.wait_for(timeout=15000)
+                    page.get_by_role(
+                        "button", name=re.compile("Importações e cobertura")
+                    ).first.click()
+                    page.once("dialog", lambda dialog: dialog.accept())
+                    page.get_by_role("button", name="Excluir PDF", exact=True).click()
+                    page.get_by_text("Nenhuma importação ainda", exact=True).wait_for()
+                    page.reload()
+                    page.get_by_role("button", name=re.compile("^Documentos")).first.click()
+                    page.get_by_text("Importar primeiros PDFs", exact=True).wait_for()
                     assert not errors, errors
                     browser.close()
                     print(
-                        "Fluxo completo passou: análise, processo, importação, busca, página 2, observação, separação, recarga e tela móvel."
+                        "Fluxo completo passou: análise, processo, importação, busca, página 2, observação, separação, recarga, tela móvel, confirmação de exclusão, reimportação e exclusão pela cobertura."
                     )
             except Exception:
                 log.flush()

@@ -87,7 +87,11 @@ def process_job(job_id: str) -> bool | None:
         if not claimed.rowcount:
             return
         job = db.get(Job, job_id)
+        if job is None:
+            return
         source = db.get(Source, job.source_id)
+        if source is None:
+            return
         source_id, sha = source.id, source.sha256
     number = None
     stage = "abertura do PDF"
@@ -124,7 +128,7 @@ def process_job(job_id: str) -> bool | None:
                 stage = "gravação do texto"
                 with Session() as db:
                     job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
-                    if job.token != token or job.status != "running":
+                    if job is None or job.token != token or job.status != "running":
                         return
                     db.add(
                         Page(
@@ -152,7 +156,7 @@ def process_job(job_id: str) -> bool | None:
         stage = "finalização da leitura"
         with Session() as db:
             job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
-            if job.token != token:
+            if job is None or job.token != token:
                 return
             job.status = "completed" if job.readable_pages == job.processed_pages else "partial"
             job.message = (
