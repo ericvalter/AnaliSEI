@@ -1,18 +1,18 @@
 # AnaliSEI — Roteiro de implementação
 
-Este roteiro deriva da [arquitetura inicial](ARQUITETURA.md). Os itens abaixo ainda não estão implementados.
+Este roteiro deriva da [arquitetura inicial](ARQUITETURA.md). A etapa 1 possui uma primeira implementação funcional. As demais etapas seguem planejadas; o detalhamento de validação está em [Validação da versão 0.1](VALIDACAO_V0_1.md).
 
 ## Etapa 1 — Catálogo e leitura
 
-- [ ] Criar estrutura do frontend React/TypeScript e backend FastAPI.
-- [ ] Configurar PostgreSQL, migrações, armazenamento persistente e ambiente de execução.
-- [ ] Criar áreas de análise e vínculos com processos.
-- [ ] Implementar importação de PDFs em lote, com progresso persistente.
-- [ ] Preservar originais e identificar reenvio do mesmo arquivo pelo hash.
-- [ ] Extrair texto por página e executar OCR quando necessário.
-- [ ] Sugerir limites dos documentos no PDF consolidado e permitir revisão.
-- [ ] Implementar catálogo, filtros e busca textual.
-- [ ] Abrir arquivos na página de origem e salvar observações com referências.
+- [x] Criar estrutura do frontend React/TypeScript e backend FastAPI.
+- [x] Configurar PostgreSQL, migrações, armazenamento persistente e ambiente de execução.
+- [x] Criar áreas de análise e vínculos com processos.
+- [x] Implementar importação de PDFs em lote, com progresso persistente.
+- [x] Preservar originais e identificar reenvio do mesmo arquivo pelo hash.
+- [x] Extrair texto por página e executar OCR quando necessário.
+- [x] Sugerir limites dos documentos no PDF consolidado e permitir revisão.
+- [x] Implementar catálogo, filtros e busca textual.
+- [x] Abrir arquivos na página de origem e salvar observações com referências.
 
 **Aceite:** importar PDFs de processos relacionados, encontrar um documento por número ou termo, abrir sua página de origem e corrigir sua segmentação. Reenviar um arquivo não deve criar duplicações indevidas.
 

@@ -1,0 +1,104 @@
+export interface Analysis {
+  id: string;
+  name: string;
+  objective: string;
+  created_at: number;
+}
+export interface Process {
+  id: string;
+  number: string;
+  installation: string;
+  subject: string;
+}
+export interface Job {
+  id: string;
+  status: string;
+  processed_pages: number;
+  readable_pages: number;
+  message: string;
+  attempts: number;
+}
+export interface Source {
+  id: string;
+  analysis_id: string;
+  process_id: string | null;
+  filename: string;
+  page_count: number;
+  byte_count: number;
+  revision: number;
+  sha256: string;
+  created_at: number;
+  process_number: string | null;
+  job: Job;
+}
+export interface Segment {
+  title: string;
+  sei_number: string;
+  start_page: number;
+  end_page: number;
+}
+export interface Document extends Segment {
+  id: string;
+  reviewed: number;
+  source_id: string;
+  source: Source;
+  match_page: number;
+  snippet: string;
+}
+export interface Note {
+  id: string;
+  page: number;
+  body: string;
+  created_at: number;
+}
+export interface Page {
+  number: number;
+  text: string;
+  method: string;
+  warning: string;
+}
+export interface ImportItem {
+  filename: string;
+  status: string;
+  source_id?: string;
+  message?: string;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, init);
+  } catch {
+    throw new Error(
+      'Não foi possível conectar ao servidor. Verifique se a aplicação está em execução.',
+    );
+  }
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = (await response.json()).detail;
+    } catch {
+      /* handled below */
+    }
+    if (Array.isArray(detail))
+      detail = detail.map((d: { msg?: string }) => d.msg || 'Campo inválido.').join(' ');
+    throw new Error(
+      typeof detail === 'string'
+        ? detail
+        : `Não foi possível concluir a operação (${response.status}).`,
+    );
+  }
+  return response.json();
+}
+
+export function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+export const statusName: Record<string, string> = {
+  queued: 'Na fila',
+  running: 'Em leitura',
+  completed: 'Leitura concluída',
+  partial: 'Leitura parcial',
+  failed: 'Falha de leitura',
+};
