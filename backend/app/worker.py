@@ -22,7 +22,10 @@ celery.conf.update(
 
 @celery.task(name="analisei.process")
 def process(job_id):
-    process_job(job_id)
+    if process_job(job_id) is False:
+        raise RuntimeError(
+            f"Falha na leitura do PDF: job={job_id}. Consulte o erro registrado acima."
+        )
 
 
 def pending_ids():

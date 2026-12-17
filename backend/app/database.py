@@ -11,6 +11,7 @@ class Base(DeclarativeBase):
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
+    hide_parameters=True,
     connect_args={"check_same_thread": False, "timeout": 30}
     if DATABASE_URL.startswith("sqlite")
     else {},

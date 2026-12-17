@@ -5,7 +5,7 @@ import time
 import pytest
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen.canvas import Canvas
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 from app import config, processing
 from app.database import Session
@@ -347,3 +347,84 @@ def test_real_scanned_pdf_ocr_when_available(client, monkeypatch):
     page = client.get(base + f"/sources/{item['source_id']}/pages/1").json()
     assert page["method"] == "ocr"
     assert "SCHOOL" in page["text"].upper()
+
+
+@pytest.mark.parametrize("invalid", ["\x00", "\ud800"])
+@pytest.mark.parametrize("method", ["text", "ocr"])
+def test_invalid_extracted_text_does_not_stop_at_page_six(client, monkeypatch, invalid, method):
+    from psycopg.adapt import PyFormat, Transformer
+
+    base = area(client)
+    data = pdf_bytes([f"Conteúdo útil da página {n} para pesquisa." for n in range(1, 8)])
+    item = upload(client, base, data)
+    extract = processing.extract_page
+
+    def extract_with_invalid_character(page):
+        text, _, warning = extract(page)
+        if page.page_number == 6:
+            text += f" Texto com caractere inválido: {invalid} fim."
+        return text, method, warning
+
+    def postgres_text_guard(_mapper, _connection, target):
+        # Use the real PostgreSQL driver's text adaptation even on the SQLite test DB.
+        for text in (target.text, target.search_text):
+            Transformer().get_dumper(text, PyFormat.TEXT).dump(text)
+
+    monkeypatch.setattr(processing, "extract_page", extract_with_invalid_character)
+    event.listen(Page, "before_insert", postgres_text_guard)
+    try:
+        process_job(item["job_id"])
+    finally:
+        event.remove(Page, "before_insert", postgres_text_guard)
+
+    state = client.get(base + "/sources").json()[0]
+    assert state["job"]["status"] == "completed"
+    assert state["job"]["processed_pages"] == state["job"]["readable_pages"] == 7
+    with Session() as db:
+        page = db.scalar(select(Page).where(Page.source_id == item["source_id"], Page.number == 6))
+        assert invalid not in page.text
+        assert "�" in page.text
+        assert page.method == method
+        assert "confira o original" in page.warning
+    assert client.get(base + f"/sources/{item['source_id']}/file").content == data
+
+
+def test_failed_write_is_logged_and_celery_reports_failure_then_retry_resumes(client, caplog):
+    from app.worker import process
+
+    base = area(client)
+    data = pdf_bytes([f"Página {n} com texto de teste para leitura." for n in range(1, 8)])
+    item = upload(client, base, data)
+
+    def fail_on_sixth_page(_mapper, _connection, target):
+        if target.number == 6:
+            raise RuntimeError("Falha simulada na gravação da sexta página")
+
+    event.listen(Page, "before_insert", fail_on_sixth_page)
+    try:
+        result = process.apply(args=[item["job_id"]], throw=False)
+    finally:
+        event.remove(Page, "before_insert", fail_on_sixth_page)
+
+    assert result.state == "FAILURE"
+    assert "Falha simulada na gravação da sexta página" in caplog.text
+    assert "página=6 etapa=gravação do texto" in caplog.text
+    with Session() as db:
+        job = db.get(Job, item["job_id"])
+        assert job.status == "failed"
+        assert job.processed_pages == 5
+        assert "página 6" in job.message
+        saved_ids = set(db.scalars(select(Page.id).where(Page.source_id == item["source_id"])))
+        assert len(saved_ids) == 5
+
+    assert client.post(base + f"/sources/{item['source_id']}/retry").status_code == 202
+    result = process.apply(args=[item["job_id"]], throw=True)
+    assert result.state == "SUCCESS"
+    with Session() as db:
+        job = db.get(Job, item["job_id"])
+        assert job.status == "completed"
+        assert job.processed_pages == job.readable_pages == 7
+        page_ids = set(db.scalars(select(Page.id).where(Page.source_id == item["source_id"])))
+        assert len(page_ids) == 7
+        assert saved_ids <= page_ids
+    assert client.get(base + f"/sources/{item['source_id']}/file").content == data
