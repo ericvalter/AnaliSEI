@@ -37,7 +37,7 @@ Na pasta do projeto:
 docker compose up --build -d
 ```
 
-Abra **http://localhost:8000**. Crie uma área de análise, cadastre os processos e importe os PDFs. O catálogo inicia vazio; não há documentos demonstrativos misturados aos seus arquivos.
+Para usar **http://analisei:8000**, faça a configuração única do Windows descrita abaixo. O acesso por **http://localhost:8000** também está disponível. Crie uma área de análise, cadastre os processos e importe os PDFs. O catálogo inicia vazio; não há documentos demonstrativos misturados aos seus arquivos.
 
 A primeira execução baixa as imagens, instala as dependências e cria o banco. Para acompanhar:
 
@@ -56,6 +56,28 @@ Banco, originais e estado do Redis ficam em volumes persistentes. Não utilize `
 A configuração padrão expõe somente a interface em `127.0.0.1:8000`. Banco e Redis não publicam portas. O piloto é individual e ainda não possui login; a publicação em rede depende da etapa de autenticação e autorização prevista na arquitetura.
 
 Ajustes opcionais: copie `.env.example` para `.env`, altere os valores e execute novamente o Compose. Os limites apresentados na interface correspondem à configuração padrão de 50 MB e 1.000 páginas por PDF. Não há chaves de IA necessárias nesta versão.
+
+### Usar o endereço http://analisei:8000 no Windows
+
+O nome `analisei` precisa apontar para `127.0.0.1` no computador onde o Docker está em execução. A configuração é feita uma vez no Windows, por meio do arquivo `hosts`.
+
+Abra o **PowerShell como administrador**, entre na pasta do projeto e execute:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\configurar-endereco.ps1
+```
+
+O comando executa apenas o configurador fornecido neste repositório; a opção de execução vale para esse processo do PowerShell. O script faz backup, preserva as outras entradas, evita duplicação e interrompe a operação se `analisei` já apontar para outro endereço.
+
+Com o Docker Desktop aberto, inicie a aplicação normalmente:
+
+```sh
+docker compose up --build -d
+```
+
+Depois, abra **http://analisei:8000**. O configurador não inicia o Docker nem instala a aplicação. A associação é local ao computador configurado.
+
+Como alternativa manual, acrescente `127.0.0.1 analisei` a `C:\Windows\System32\drivers\etc\hosts`, usando um editor aberto como administrador. Para desfazer, remova somente a entrada `analisei` criada pelo configurador e execute `ipconfig /flushdns`.
 
 ## Desenvolvimento sem Docker
 
