@@ -10,6 +10,8 @@ Aplicativo com interface web para reunir vários processos SEI em uma análise, 
 
 Entradas obrigatórias: PDFs fornecidos pelo usuário e busca por órgão/instalação SEI e número do processo, inclusive em lote. As duas entradas alimentam o mesmo catálogo e podem complementar um processo já cadastrado.
 
+Na entrada por número, o primeiro resultado é o inventário dos documentos, com seus metadados e links de origem. O conteúdo é obtido sob demanda. Documentos textuais podem ser exibidos sem gerar PDF, quando a instalação fornecer uma representação acessível. O usuário escolhe o que manter offline; a consulta inicial não implica baixar todos os documentos.
+
 A proposta inicial considera uso individual, com execução local e acesso pelo navegador. A arquitetura permite uma instalação em servidor para equipe; hospedagem pública e acesso autenticado ao SEI não são premissas do primeiro piloto.
 
 Web descreve a interface, não o local dos dados: na instalação local, documentos, banco e aplicação permanecem na máquina ou servidor escolhido. Chamadas a modelos externos de IA seriam uma integração separada, configurada por ambiente e permitida conforme o material.
@@ -91,11 +93,36 @@ O aplicativo não presume que um PDF exportado contenha a íntegra do processo. 
 
 O usuário seleciona o órgão/instalação e informa um número ou uma lista. Cada instalação possui configuração e adaptador próprio, sem inferir que todos os órgãos usam os mesmos parâmetros ou mecanismos de acesso.
 
+### 6.1 Inventário antes do conteúdo
+
+A consulta inicial salva somente os metadados listados, a origem, a data da consulta e a disponibilidade observada. Número SEI, tipo, descrição, datas e unidade são registrados quando presentes na listagem; campos ausentes ficam desconhecidos. Listar um documento não significa ter lido seu conteúdo. O sistema também não infere que o teor é público apenas porque seus metadados foram listados.
+
+Cada item deve permitir "Abrir no SEI" e, conforme as capacidades verificadas, "Ler texto" ou "Salvar para uso offline". Formatos e disponibilidade não verificados permanecem sinalizados. Uma atualização consulta primeiro o inventário e destaca diferenças, sem iniciar aquisição automática de todos os conteúdos.
+
+### 6.2 Leitura e armazenamento sob demanda
+
+| Material observado | Exibição | Armazenamento padrão |
+|---|---|---|
+| Metadados do documento | Catálogo e link de origem | Inventário persistente, sem teor |
+| Texto ou HTML acessível | Leitor textual com títulos, parágrafos e tabelas quando recuperáveis | Cache temporário; versão textual compacta apenas por escolha do usuário |
+| PDF ou outro anexo | Abertura ou processamento depois de solicitação explícita | Arquivo somente quando solicitado ou salvo para uso offline |
+| Conteúdo indisponível ou dependente de interação | Metadados e motivo observado | Nenhum conteúdo presumido |
+
+Exibir o teor exige transferir os dados necessários à leitura. A economia de armazenamento vem de consultar somente os itens abertos ou selecionados e de separar cache temporário de versões salvas. Não converter documentos HTML em PDF automaticamente.
+
+O cache tem limites de espaço e validade e pode ser limpo sem afetar o inventário, os PDFs importados ou as versões explicitamente salvas. Um texto em cache informa a data em que foi obtido. A busca por metadados funciona para todo o inventário; a pesquisa no teor e a análise por IA ficam limitadas aos conteúdos efetivamente obtidos e indexados.
+
+HTML remoto é sanitizado antes da exibição: scripts, formulários, iframes e carregamentos ativos externos não são executados. A representação de leitura é um derivado, sem substituir o original oficial ou atribuir-lhe validade de documento assinado. Preservar os vínculos de origem e indicar eventuais perdas na extração de tabelas ou formatação.
+
+Registrar número SEI, URL de origem, instante da consulta e hash da representação efetivamente consultada. Citações de HTML apontam para seções ou trechos da versão consultada; não inventar páginas de PDF. Ao salvar uma observação ou resultado baseado em um texto temporário, oferecer a preservação da versão usada para que a referência possa ser reaberta. Se ela não for preservada, a interface deve explicitar essa limitação após a expiração do cache.
+
+### 6.3 Contrato e validação do conector
+
 Contrato conceitual do conector:
 
 - consultar processo e retornar metadados com origem;
 - listar documentos, vínculos e disponibilidade observada;
-- obter documento acessível, incluindo tipo e metadados da resposta;
+- obter o conteúdo acessível somente sob solicitação, incluindo tipo e metadados da resposta;
 - registrar uma fotografia da listagem e do resultado da coleta.
 
 Priorizar interface oficial de integração quando disponível e autorizada. Caso seja necessário consumir a pesquisa pública, implementar um adaptador para o comportamento observado nessa instalação. O repositório do módulo de pesquisa pública não comprova a existência de API de download disponível ao aplicativo.
@@ -106,7 +133,7 @@ O conector executa com concorrência limitada por instalação, intervalos confi
 
 Resultados distintos: processo não localizado; consulta indisponível; interação necessária; metadados obtidos sem acesso ao conteúdo; download concluído; falha temporária; formato ainda não processado. Um erro de rede não deve ser classificado como restrição de acesso.
 
-Atualizar um processo gera nova coleta, compara os documentos e processa apenas itens novos ou alterados. O sistema preserva os resultados anteriores e a data em que cada informação foi observada.
+Atualizar um processo gera uma nova fotografia do inventário e compara os metadados. Conteúdos novos ou alterados são obtidos e processados somente quando selecionados ou quando uma regra de atualização tiver sido explicitamente habilitada para itens salvos. O sistema preserva as versões anteriores e a data em que cada informação foi observada.
 
 ## 7. Modelo de dados conceitual
 
@@ -170,8 +197,8 @@ O provedor de IA e de embeddings fica atrás de interfaces configuráveis, permi
 | Visão geral da análise | Objetivo, processos, assuntos, participantes e cobertura |
 | Adicionar processos | Abas para importar arquivos e buscar por órgão/número, com entrada em lote |
 | Lista de processos | Objeto, origem, última consulta, disponibilidade e pendências |
-| Catálogo de documentos | Filtros combináveis por processo, assunto, tipo, período, participante e disponibilidade |
-| Leitor | Documento ao centro, navegação à esquerda e informações/observações em painel lateral recolhível |
+| Catálogo de documentos | Inventário, filtros, estado de armazenamento e ações de leitura, origem e salvamento offline |
+| Leitor | Texto/HTML sanitizado ou PDF, conforme a representação disponível; informações e observações em painel lateral recolhível |
 | Assuntos | Hierarquia, documentos e trechos de todos os processos selecionados |
 | Participantes | Pessoas e organizações, papéis, ocorrências e revisão de aliases |
 | Linha do tempo | Eventos com fontes, tipo de data e processo de origem |
@@ -193,7 +220,8 @@ A interface consulta o progresso periodicamente no piloto. Comunicação por eve
 | Medida de cobertura | Significado |
 |---|---|
 | Documentos listados na coleta | Universo observado naquela consulta, não necessariamente a íntegra histórica |
-| Conteúdos obtidos | Itens com arquivo ou conteúdo preservado |
+| Conteúdos consultados | Itens cujo teor foi efetivamente obtido, com data e representação registradas |
+| Conteúdos salvos | Itens preservados para uso offline, separados daqueles apenas em cache temporário |
 | Conteúdos processados | Itens em formatos suportados com extração realizada |
 | Páginas com texto útil | Páginas com leitura suficiente segundo critérios registrados |
 | Itens revisados | Classificações, segmentações ou participantes conferidos pelo usuário |
@@ -239,9 +267,11 @@ Aceite: localizar um documento por número ou termo, abrir a fonte correta, corr
 
 ### Etapa 2 — Coleta Anatel
 
-Prova prática do acesso público, conector, importação por número em lote, inventário de itens sem conteúdo, atualização incremental e conciliação com PDFs já importados.
+Primeira entrega (2A): prova prática da listagem pública, conector para inventário por número em lote, histórico das consultas, atualização dos metadados e conciliação com PDFs já importados. A consulta inicial não obtém o teor de todos os documentos.
 
-Aceite: comparar a listagem observada manualmente com o inventário coletado de processos de teste; todo item deve ter resultado explícito. Falhas de acesso, CAPTCHA e formato não suportado não aparecem como sucesso integral. Não pressupor viabilidade antes dessa validação.
+Segunda entrega (2B): leitor de texto/HTML acessível, abertura seletiva de anexos, cache temporário e salvamento offline dos itens escolhidos. Não gerar PDF para representar texto HTML.
+
+Aceite: conferir o inventário com a listagem manual sem baixar conteúdos; abrir um texto contra a fonte; salvar offline apenas os itens escolhidos e limpar o cache preservando inventário e versões salvas. Todo item deve ter resultado explícito. Falhas de acesso, CAPTCHA e formato não suportado não aparecem como sucesso integral. Não pressupor viabilidade antes dessa validação.
 
 ### Etapa 3 — Organização transversal
 
