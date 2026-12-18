@@ -255,6 +255,58 @@ small {
   padding: 5px 8px;
   border-radius: 4px;
 }
+.disk-usage {
+  margin-top: auto;
+  margin-bottom: 14px;
+  padding: 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 11px;
+  color: #516954;
+}
+.disk-usage-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.disk-usage-head strong {
+  margin-left: auto;
+  font-size: 13px;
+  color: #22392a;
+}
+.disk-usage dl {
+  margin: 8px 0 0;
+}
+.disk-usage dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+.disk-usage dt,
+.disk-usage dd {
+  margin: 0;
+}
+.disk-usage dd {
+  font-variant-numeric: tabular-nums;
+}
+.disk-usage-free {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 5px !important;
+  color: #899786;
+}
+.disk-usage small {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  color: #899786;
+  line-height: 1.35;
+}
+.disk-usage + .sidebar-bottom {
+  margin-top: 0;
+}
 .sidebar-bottom {
   margin-top: auto;
   display: flex;

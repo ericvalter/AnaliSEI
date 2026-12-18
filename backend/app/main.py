@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import shutil
 import tempfile
 import time
 from contextlib import asynccontextmanager
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pypdf import PdfReader
-from sqlalchemy import and_, delete, func, insert, literal_column, or_, select, update
+from sqlalchemy import and_, delete, func, insert, literal_column, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 
@@ -26,6 +27,7 @@ from .models import (
     Note,
     Page,
     Process,
+    SeiContent,
     Source,
     analysis_processes,
 )
@@ -161,6 +163,53 @@ def health(db: DBSession = DB):
         "version": app.version,
         "task_mode": config.TASK_MODE,
         "sei_collection_available": True,
+    }
+
+
+def folder_bytes(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                pass  # removed while counting
+    return total
+
+
+@app.get("/api/v1/storage")
+def storage(db: DBSession = DB):
+    """Disk space used by the application, for the user to follow large downloads."""
+    url = engine.url
+    if url.get_backend_name() == "sqlite" and url.database:
+        database = sum(
+            os.path.getsize(url.database + suffix)
+            for suffix in ("", "-wal", "-shm", "-journal")
+            if os.path.exists(url.database + suffix)
+        )
+    else:
+        database = int(db.scalar(text("select pg_database_size(current_database())")) or 0)
+    saved, cached = (
+        int(
+            db.scalar(
+                select(func.coalesce(func.sum(func.length(SeiContent.payload)), 0)).where(
+                    SeiContent.saved == flag
+                )
+            )
+            or 0
+        )
+        for flag in (1, 0)
+    )
+    originals = folder_bytes(config.DATA_DIR / "originals")
+    return {
+        "database_bytes": database,
+        "sei_saved_bytes": saved,
+        "sei_cache_bytes": cached,
+        "sei_saved_count": db.scalar(select(func.count(SeiContent.id)).where(SeiContent.saved == 1))
+        or 0,
+        "originals_bytes": originals,
+        "total_bytes": database + originals,
+        "free_bytes": shutil.disk_usage(config.DATA_DIR).free,
     }
 
 

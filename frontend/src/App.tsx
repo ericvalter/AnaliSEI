@@ -40,6 +40,7 @@ import {
   type Segment,
   type Source,
 } from './api';
+import { DiskUsage } from './DiskUsage';
 import { PdfReader } from './PdfReader';
 import { SeiInventory } from './SeiInventory';
 import { TextSearch, emptyTextSearch, type TextSearchState } from './TextSearch';
@@ -366,6 +367,7 @@ export default function App() {
           <p>Assuntos, participantes e análise assistida serão integrados ao seu acervo.</p>
           <span className="version-tag">Em desenvolvimento</span>
         </div>
+        <DiskUsage />
         <div className="sidebar-bottom">
           <span className="local-dot" />
           <div>

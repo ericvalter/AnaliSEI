@@ -174,6 +174,10 @@ A pedido do usuário ("guarde os processos para consulta offline para não ter q
 
 O usuário relatou que o botão não estava baixando os textos (causa não reproduzida aqui: sem acesso à Anatel) e pediu: "Baixe todos os textos assim que o processo entrar no AnaliSEI ou quando for atualizado, informe o tamanho do espaço em HD". Agora `collect_inventory` grava a listagem e, no mesmo trabalho, chama `keep_process_texts`: lê cada documento textual sem versão salva atual (pausa `SEI_TEXT_PAUSE`, padrão 0,3 s; lease renovado a cada documento), mantém a consulta em "Consultando" com "Baixando textos SEI: X de Y" e termina com "Textos guardados offline: N de M (T no disco)", arquivos pulados, falhas e interrupção por recusa da origem. Falha nos textos não apaga nem invalida o inventário. `GET /sei-offline` informa `bytes`, `estimated_bytes` (média dos salvos × total) e `analysis_bytes`; o tamanho é o dos textos comprimidos no banco. O botão virou "Baixar textos que faltam" e só aparece quando falta algum. No modo local (um só processo de fundo), PDFs importados esperam os textos terminarem. Os testes de backend desligam o download automático (`conftest`), exceto os dois testes dedicados.
 
+### Espaço em disco (18/12/2026)
+
+Pedido do usuário: ver a situação atual do espaço usado depois dos downloads (não o andamento). A barra lateral mostra o quadro **Espaço em disco** (`frontend/src/DiskUsage.tsx`), atualizado a cada 15 s e ao voltar para a janela, com `GET /api/v1/storage`: total (banco + PDFs originais), textos SEI salvos (quantidade e tamanho comprimido), PDFs importados, cache temporário (se houver) e espaço livre no disco da pasta de dados. SQLite soma o arquivo e `-wal/-shm/-journal`; PostgreSQL usa `pg_database_size`. A mensagem de falhas dos textos agora inclui os motivos mais frequentes e cada falha vai para a janela do iniciar.bat.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.
