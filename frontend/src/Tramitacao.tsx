@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { api } from './api';
+import { TramitacaoMapas } from './TramitacaoMapas';
 
 interface Activity {
   at: string;
@@ -158,9 +159,7 @@ export function TramitacaoDialog({
                 }}
               />
             )}
-            {tab === 'map' && (
-              <FlowMap units={data.units!} flows={data.flows!} passages={data.passages!} />
-            )}
+            {tab === 'map' && <TramitacaoMapas units={data.units!} passages={data.passages!} />}
             {tab === 'timeline' && <Timeline data={data} />}
             {tab === 'activities' && (
               <Activities
@@ -225,149 +224,6 @@ function Summary({ units, pick }: { units: UnitSummary[]; pick: (unit: string) =
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-/** Diagrama de arcos: unidades na ordem em que o processo chegou a elas; remessas para a
- * frente passam por cima e retornos por baixo. A espessura indica quantas vezes ocorreu. */
-function FlowMap({
-  units,
-  flows,
-  passages,
-}: {
-  units: UnitSummary[];
-  flows: Flow[];
-  passages: Passage[];
-}) {
-  const order = useMemo(() => {
-    const seen: string[] = [];
-    for (const p of passages) if (!seen.includes(p.unit)) seen.push(p.unit);
-    return seen;
-  }, [passages]);
-  const byUnit = new Map(units.map((u) => [u.unit, u]));
-  const gap = 150;
-  const width = Math.max(order.length * gap, 320);
-  const maxFlow = Math.max(...flows.map((f) => f.count), 1);
-  const maxSpan = Math.max(
-    ...flows.map((f) => Math.abs(order.indexOf(f.to) - order.indexOf(f.from))),
-    1,
-  );
-  const lift = (span: number) => 30 + (span / maxSpan) * 120;
-  const mid = 175;
-  const height = mid * 2;
-  const x = (unit: string) => order.indexOf(unit) * gap + gap / 2;
-  const maxDays = Math.max(...units.map((u) => u.total_days), 1);
-  if (!flows.length)
-    return (
-      <p className="tramitacao-empty">Não houve remessas entre unidades nos andamentos públicos.</p>
-    );
-  return (
-    <div className="tramitacao-scroll">
-      <svg
-        width={width}
-        height={height}
-        className="tramitacao-map"
-        role="img"
-        aria-label="Mapa das remessas entre unidades"
-      >
-        <defs>
-          <marker
-            id="arrow-forward"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="14"
-            markerHeight="14"
-            markerUnits="userSpaceOnUse"
-            orient="auto-start-reverse"
-          >
-            <path d="M0 0 L10 5 L0 10 z" fill="#6f8a5f" />
-          </marker>
-          <marker
-            id="arrow-back"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="14"
-            markerHeight="14"
-            markerUnits="userSpaceOnUse"
-            orient="auto-start-reverse"
-          >
-            <path d="M0 0 L10 5 L0 10 z" fill="#b06c4e" />
-          </marker>
-        </defs>
-        {flows.map((f) => {
-          const forwardFlow = order.indexOf(f.to) > order.indexOf(f.from);
-          // Saídas e chegadas em pontos diferentes da caixa para as setas não se sobreporem.
-          const a = x(f.from) + (forwardFlow ? 18 : -18);
-          const b = x(f.to) + (forwardFlow ? -18 : 18);
-          if (order.indexOf(f.from) < 0 || order.indexOf(f.to) < 0) return null;
-          const forward = forwardFlow;
-          const span = Math.abs(order.indexOf(f.to) - order.indexOf(f.from));
-          const dy = forward ? -lift(span) : lift(span);
-          const y0 = forward ? mid - 27 : mid + 27;
-          const stroke = 1.5 + (f.count / maxFlow) * 5;
-          const labelY = y0 + dy * 0.75;
-          return (
-            <g key={f.from + '>' + f.to} className={forward ? 'flow forward' : 'flow back'}>
-              <title>{`${f.from} → ${f.to}: ${f.count} ${f.count === 1 ? 'remessa' : 'remessas'}`}</title>
-              <path
-                d={`M${a} ${y0} C ${a} ${y0 + dy}, ${b} ${y0 + dy}, ${b} ${y0}`}
-                fill="none"
-                strokeWidth={stroke}
-                markerEnd={forward ? 'url(#arrow-forward)' : 'url(#arrow-back)'}
-              />
-              <text x={(a + b) / 2} y={labelY} textAnchor="middle" className="flow-label">
-                {f.count}×
-              </text>
-            </g>
-          );
-        })}
-        {order.map((unit) => {
-          const u = byUnit.get(unit)!;
-          const cx = x(unit);
-          const shade = 0.25 + 0.75 * (u.total_days / maxDays);
-          return (
-            <g key={unit} className="map-node">
-              <title>{`${unit}${u.unit_name ? ' – ' + u.unit_name : ''}\n${u.passages} ${
-                u.passages === 1 ? 'passagem' : 'passagens'
-              } · ${daysText(u.total_days)}${u.open_now ? ' · aberto agora' : ''}`}</title>
-              <rect
-                x={cx - 58}
-                y={mid - 24}
-                width={116}
-                height={48}
-                rx={8}
-                fill={`rgba(21, 63, 57, ${shade})`}
-                stroke={u.open_now ? '#c27c0e' : 'none'}
-                strokeWidth={u.open_now ? 3 : 0}
-              />
-              <text
-                x={cx}
-                y={mid - 4}
-                textAnchor="middle"
-                className={shade > 0.55 ? 'node-label light' : 'node-label'}
-              >
-                {unit.length > 14 ? unit.slice(0, 13) + '…' : unit}
-              </text>
-              <text
-                x={cx}
-                y={mid + 13}
-                textAnchor="middle"
-                className={shade > 0.55 ? 'node-sub light' : 'node-sub'}
-              >
-                {u.passages}× · {daysText(u.total_days)}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-      <p className="tramitacao-legend">
-        Unidades na ordem em que o processo chegou a elas. Setas por cima: remessa para uma unidade
-        à direita; por baixo: retorno. Espessura da seta = número de remessas; cor mais escura =
-        mais tempo na unidade; borda laranja = processo aberto na unidade.
-      </p>
     </div>
   );
 }
