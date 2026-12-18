@@ -99,6 +99,43 @@ export interface SeiItem {
   pdf_matches: { source_id: string; page: number; title: string }[];
 }
 
+export interface TextSnippet {
+  page: number | null;
+  text: string;
+  marks: [number, number][];
+}
+
+export interface TextHit {
+  kind: 'pdf' | 'sei';
+  key: string;
+  process_id: string | null;
+  process_number: string;
+  title: string;
+  sei_number: string;
+  occurrences: number;
+  snippets: TextSnippet[];
+  words: string[];
+  // PDF
+  source_id?: string;
+  filename?: string;
+  page?: number;
+  pages?: number[];
+  // Texto SEI
+  item_id?: string;
+  content_id?: string;
+  url?: string;
+  saved?: boolean;
+  fetched_at?: number;
+  document_date?: string;
+}
+
+export interface TextSearchResult {
+  items: TextHit[];
+  total: number;
+  terms: string[];
+  coverage: { pdf_pages: number; sei_texts: number; sei_without_text: number };
+}
+
 export interface SeiText {
   id: string;
   item_id: string;

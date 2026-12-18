@@ -2250,3 +2250,141 @@ dd {
 .tramitacao-timeline .activity-dot {
   fill: #153f39;
 }
+
+/* Pesquisa nos textos */
+.text-search-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.text-search-toolbar .search-field {
+  min-width: 320px;
+}
+.text-search-toolbar .filter-select {
+  width: 190px;
+}
+.text-search-check {
+  margin: 0;
+  color: #536b47;
+}
+.search-help {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.text-search-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.text-search-summary strong {
+  color: var(--green);
+  font-size: 13px;
+}
+.text-search-notice {
+  background: #fbf3e8;
+  color: #856945;
+  border-radius: 7px;
+  padding: 9px 13px;
+  font-size: 12px;
+  margin: 0 0 12px;
+}
+.text-hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.text-hit {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.text-hit:last-child {
+  border-bottom: 0;
+}
+.text-hit-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.text-hit-title {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--green);
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+.text-hit-title:hover {
+  text-decoration: underline;
+}
+.text-hit-count {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.origin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  background: #eef3ea;
+  color: #536b47;
+}
+.origin-tag.sei {
+  background: #e8f0f6;
+  color: #3d5f7a;
+}
+.text-hit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 4px 0 6px;
+}
+.text-hit-snippet {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+  color: #3e524c;
+}
+.text-hit-snippet mark,
+.sei-text-content mark {
+  background: #f6e3a1;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.snippet-page {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  color: #8b9584;
+  margin-right: 6px;
+}
+.text-search-pager {
+  margin-top: 12px;
+  border: 0;
+}
+.text-search-pager > span {
+  font-size: 11px;
+}
+.reader-found {
+  font-size: 11px;
+  color: var(--muted);
+}

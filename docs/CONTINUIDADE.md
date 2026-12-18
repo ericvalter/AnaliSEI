@@ -150,6 +150,17 @@ A pedido do usuário (ver quantas vezes o processo passou em cada unidade e o qu
 - **Tela:** botão **Tramitação** na linha do processo Anatel abre janela com Resumo por unidade (passagens, tempo total, maior permanência, primeiro/último andamento, aberto), Mapa com três formas à escolha (`TramitacaoMapas.tsx`, pedido do usuário por algo mais didático): **Percurso** (paradas numeradas na ordem, datas, dias e selo de volta), **Rede** (cada unidade uma vez, tamanho pelo tempo, setas numeradas e lista das remessas) e **Raias** (uma raia por unidade, o processo sobe e desce a cada remessa; retornos em laranja), Linha do tempo (faixa por unidade com barras das passagens e pontos dos andamentos) e lista de Andamentos filtrável.
 - **Não feito:** alertas automáticos (idas e voltas, gargalos, sobrestamento) ficaram de fora por escolha do usuário. Validado só com fixture sintética no formato do código do mod-sei-pesquisa; falta conferir com a página real da Anatel (texto exato das descrições e se a lista aparece).
 
+### Pesquisa nos textos (18/12/2026)
+
+Pedido do usuário: um módulo de pesquisa textual nos textos disponíveis.
+
+- **Tela:** item **Pesquisa nos textos** no menu. Campo de pesquisa, filtro por processo, origem (PDFs e textos SEI, só PDFs, só textos SEI) e opção **Incluir variações da palavra** (ligada por padrão). Resultado por documento, com origem, processo, número SEI, páginas (PDF), número de ocorrências e até três trechos com os termos destacados. Clicar abre o PDF na página da primeira ocorrência ou o texto SEI com as ocorrências destacadas e rolagem até a primeira.
+- **Sintaxe:** todas as palavras precisam aparecer no documento (no PDF, somando as páginas do documento); `"frase exata"`; `ou`/`OR` entre alternativas; `-palavra` exclui. Acentos e maiúsculas ignorados; palavras comuns (de, da, para…) fora de aspas são ignoradas.
+- **Variações:** radical simples do português em `backend/app/text_search.py` (plural, gênero, -ção/-ções, -ado/-ida, infinitivo). Funciona igual em SQLite e PostgreSQL, sem depender do dicionário do PostgreSQL. Pode trazer falsos positivos de mesmo radical (ex.: “multa” → “multi…”); desligar a opção restringe à palavra exata.
+- **Alcance:** páginas lidas dos PDFs importados e textos SEI já abertos (cache temporário válido) ou salvos offline, sempre a versão mais recente disponível do item. Nada é consultado na Anatel. A tela informa quantas páginas e textos foram pesquisados e quantos documentos do inventário (com link) ainda não tiveram o texto aberto. Cache vencido deixa de ser pesquisado.
+- **Contrato:** `GET /api/v1/analyses/{analysis_id}/text-search?q=&process_id=&origin=all|pdf|sei&variations=true&offset=&limit=`. Pesquisa em Python sobre o texto (pré-filtro no banco para PDFs); até 500 documentos por pesquisa. Sem medição de desempenho com acervo grande.
+- **Testes:** `backend/tests/test_text_search.py` (normalização, radical, sintaxe, PDF com páginas e marcações, texto SEI em cache/vencido/salvo, cobertura) e etapa em `browser_sei.py` (pesquisa no texto salvo com a origem fora do ar, abrir com destaque, exclusão). Dados sintéticos; não testado com processos reais.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.
@@ -271,14 +282,14 @@ Os scripts criam ambientes isolados com dados sintéticos. `BROWSER_EXECUTABLE` 
 
 Estas são possibilidades de continuidade, não autorização para implementar tudo nesta tarefa:
 
-- Busca no teor HTML, citações e anotações por trecho/versão, sem inventar páginas físicas.
+- Citações e anotações por trecho/versão do teor HTML, sem inventar páginas físicas (a pesquisa no teor já existe).
 - Obtenção/importação seletiva de PDFs/anexos pelo conector.
 - Assuntos, participantes/papéis, relações, linha do tempo e exportação.
 - IA e busca semântica com provedor configurável, recorte de fontes, revisão e citações verificáveis.
 - Backup/restore, manutenção de armazenamento e eventual coleta segura de originais órfãos.
 - Medições de capacidade, testes reais PostgreSQL e autenticação/autorização antes de uso em rede.
 
-Outros limites: versões salvas e histórico podem crescer fora da cota temporária; não existe pesquisa no teor HTML nem análise por IA; formatos/acessos desconhecidos permanecem desconhecidos; ausência de resultado não prova inexistência documental; participantes homônimos não devem ser unidos automaticamente.
+Outros limites: versões salvas e histórico podem crescer fora da cota temporária; não existe análise por IA; a pesquisa no teor alcança só textos já abertos ou salvos; formatos/acessos desconhecidos permanecem desconhecidos; ausência de resultado não prova inexistência documental; participantes homônimos não devem ser unidos automaticamente.
 
 ## 10. Histórico útil
 

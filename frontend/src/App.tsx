@@ -18,6 +18,7 @@ import {
   ListTree,
   Plus,
   Search,
+  TextSearch as TextSearchIcon,
   ShieldCheck,
   Split,
   Trash2,
@@ -41,9 +42,10 @@ import {
 } from './api';
 import { PdfReader } from './PdfReader';
 import { SeiInventory } from './SeiInventory';
+import { TextSearch, emptyTextSearch, type TextSearchState } from './TextSearch';
 import { TramitacaoDialog } from './Tramitacao';
 
-type View = 'documents' | 'processes' | 'coverage' | 'sei';
+type View = 'documents' | 'processes' | 'coverage' | 'sei' | 'search';
 type ModalName = 'analysis' | 'process' | 'import' | null;
 const date = (value: number) => new Date(value * 1000).toLocaleDateString('pt-BR');
 const bytes = (value: number) =>
@@ -133,6 +135,7 @@ export default function App() {
   const [selected, setSelected] = useState('');
   const [deleting, setDeleting] = useState('');
   const [page, setPage] = useState(1);
+  const [textSearch, setTextSearch] = useState<TextSearchState>(emptyTextSearch);
   const current = analyses.find((a) => a.id === analysisId);
   const selectedSource = sources.find((s) => s.id === selected);
   const base = `/analyses/${analysisId}`;
@@ -177,6 +180,7 @@ export default function App() {
     setQuery('');
     setProcessFilter('');
     setOffset(0);
+    setTextSearch(emptyTextSearch);
     setView('documents');
     setError('');
     refresh(analysisId).catch((e) => {
@@ -326,6 +330,16 @@ export default function App() {
             Processos<span>{processes.length}</span>
           </button>
           <button
+            className={view === 'search' ? 'nav-item active' : 'nav-item'}
+            onClick={() => {
+              setView('search');
+              setSelected('');
+            }}
+          >
+            <TextSearchIcon size={19} />
+            Pesquisa nos textos
+          </button>
+          <button
             className={view === 'sei' ? 'nav-item active' : 'nav-item'}
             onClick={() => {
               setView('sei');
@@ -444,7 +458,9 @@ export default function App() {
                       ? 'CONTEXTO DO TRABALHO'
                       : view === 'sei'
                         ? 'PRIMEIRO A LISTAGEM, DEPOIS A LEITURA'
-                        : 'TRANSPARÊNCIA DA LEITURA'}
+                        : view === 'search'
+                          ? 'O CONTEÚDO, NÃO SÓ OS TÍTULOS'
+                          : 'TRANSPARÊNCIA DA LEITURA'}
                 </span>
                 <h1>
                   {view === 'documents'
@@ -453,7 +469,9 @@ export default function App() {
                       ? 'Processos da análise'
                       : view === 'sei'
                         ? 'Inventário SEI'
-                        : 'Importações e cobertura'}
+                        : view === 'search'
+                          ? 'Pesquisa nos textos'
+                          : 'Importações e cobertura'}
                 </h1>
                 <p>
                   {view === 'documents'
@@ -462,7 +480,9 @@ export default function App() {
                       ? 'Organize os processos que fazem parte deste trabalho.'
                       : view === 'sei'
                         ? 'Liste os documentos da Anatel e abra somente o que precisar.'
-                        : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
+                        : view === 'search'
+                          ? 'Encontre palavras e frases dentro dos PDFs e dos textos SEI já lidos.'
+                          : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
                 </p>
               </div>
               <button
@@ -481,7 +501,7 @@ export default function App() {
                 {current.objective}
               </p>
             )}
-            {view !== 'sei' && (
+            {view !== 'sei' && view !== 'search' && (
               <section className="stats" aria-label="Resumo da análise">
                 <Stat
                   icon={<FolderOpen size={19} />}
@@ -508,6 +528,19 @@ export default function App() {
                   sub={pending ? 'Há arquivos em processamento' : 'Confira em importações'}
                 />
               </section>
+            )}
+            {view === 'search' && (
+              <TextSearch
+                key={analysisId}
+                base={base}
+                processes={processes}
+                state={textSearch}
+                setState={setTextSearch}
+                openPdf={(sourceId, number) => {
+                  const source = sources.find((s) => s.id === sourceId);
+                  if (source) open(source, number);
+                }}
+              />
             )}
             {view === 'sei' && (
               <SeiInventory

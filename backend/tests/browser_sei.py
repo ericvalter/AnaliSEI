@@ -207,6 +207,19 @@ def run():
                         "Pesquisa de preços de conectividade escolar.", exact=True
                     ).wait_for()
                     page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
+                    # Pesquisa nos textos: alcança o texto salvo, sem consultar a origem.
+                    page.get_by_role("button", name="Pesquisa nos textos", exact=True).click()
+                    page.get_by_label("Pesquisar nos textos").fill("preco conectividades")
+                    hit = page.locator(".text-hit").first
+                    hit.get_by_text("Texto SEI salvo", exact=True).wait_for()
+                    assert hit.locator("mark").all_inner_texts() == ["preços", "conectividade"]
+                    hit.locator(".text-hit-title").click()
+                    reader = page.get_by_role("dialog")
+                    reader.get_by_text("2 ocorrências destacadas", exact=True).wait_for()
+                    reader.get_by_role("button", name="Voltar à pesquisa", exact=True).click()
+                    page.get_by_label("Pesquisar nos textos").fill("conectividade -escolar")
+                    page.get_by_text("Nenhum documento encontrado", exact=True).wait_for()
+                    page.get_by_role("button", name="Inventário SEI", exact=True).click()
                     page.get_by_label("Processo para consulta SEI").select_option(process["id"])
                     page.get_by_role("button", name="Consultar SEI", exact=True).click()
                     page.get_by_text("Falha na consulta", exact=False).first.wait_for(timeout=15000)
@@ -262,7 +275,7 @@ def run():
                     assert not errors, errors
                     browser.close()
                 print(
-                    "Inventário e texto passaram no navegador: verificação, link público, lote colado, restritos, tabela, cache, offline, falha preservando dados, busca e tela móvel."
+                    "Inventário e texto passaram no navegador: verificação, link público, lote colado, restritos, tabela, cache, offline, pesquisa nos textos, falha preservando dados, busca e tela móvel."
                 )
             except Exception:
                 log.flush()

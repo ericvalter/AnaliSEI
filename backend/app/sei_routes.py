@@ -21,6 +21,7 @@ from .models import (
 )
 from .sei_connector import SEARCH_URL, SeiError, norm, result_links, safe_url
 from .sei_service import content_view, read_item, unpack
+from .text_search import search
 from .tramitacao import summarize
 
 router = APIRouter(prefix="/api/v1/analyses/{analysis_id}")
@@ -350,6 +351,21 @@ def list_items(
             }
         )
     return {"items": result, "total": total}
+
+
+@router.get("/text-search")
+def text_search(
+    analysis_id: str,
+    q: Annotated[str, Query(max_length=300)] = "",
+    process_id: str = "",
+    origin: Annotated[str, Query(pattern="^(all|pdf|sei)$")] = "all",
+    variations: bool = True,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    db: Session = DB,
+):
+    require_analysis(db, analysis_id)
+    return search(db, analysis_id, q, process_id, origin, variations, offset, limit)
 
 
 @router.post("/sei-items/{item_id}/read")
