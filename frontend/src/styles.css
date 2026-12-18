@@ -129,6 +129,7 @@ small {
   display: flex;
   flex-direction: column;
   z-index: 10;
+  overflow-y: auto;
 }
 .brand {
   display: flex;
@@ -296,6 +297,50 @@ small {
   margin-top: 4px;
   padding-top: 5px !important;
   color: #899786;
+}
+.disk-usage-folder {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.disk-usage-folder code {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  word-break: break-all;
+  color: #22392a;
+}
+.disk-usage-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 5px;
+}
+.disk-usage-actions .text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.disk-usage-move {
+  display: grid;
+  gap: 6px;
+  margin-top: 7px;
+}
+.disk-usage-move input {
+  font-size: 11px;
+  padding: 5px 7px;
+}
+.disk-usage-pending {
+  margin: 7px 0 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+.disk-usage-pending code {
+  display: inline;
+}
+.disk-usage .error {
+  font-size: 10.5px;
+  margin: 6px 0 0;
 }
 .disk-usage small {
   display: block;

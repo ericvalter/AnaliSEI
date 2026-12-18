@@ -178,6 +178,10 @@ O usuário relatou que o botão não estava baixando os textos (causa não repro
 
 Pedido do usuário: ver a situação atual do espaço usado depois dos downloads (não o andamento). A barra lateral mostra o quadro **Espaço em disco** (`frontend/src/DiskUsage.tsx`), atualizado a cada 15 s e ao voltar para a janela, com `GET /api/v1/storage`: total (banco + PDFs originais), textos SEI salvos (quantidade e tamanho comprimido), PDFs importados, cache temporário (se houver) e espaço livre no disco da pasta de dados. SQLite soma o arquivo e `-wal/-shm/-journal`; PostgreSQL usa `pg_database_size`. A mensagem de falhas dos textos agora inclui os motivos mais frequentes e cada falha vai para a janela do iniciar.bat.
 
+### Pasta dos dados e mudança de local (18/12/2026)
+
+O quadro **Espaço em disco** mostra a pasta dos dados, **Abrir pasta** (Explorador do Windows, `POST /api/v1/storage/open`) e **Mudar local**. A mudança só é agendada: `POST /api/v1/storage/move` valida (caminho absoluto, fora da pasta atual, pasta nova ou vazia, gravável, espaço livre ≥ 1,1 × total) e grava `%LOCALAPPDATA%\AnaliSEI\mudar-dados-para.txt`; `DELETE` cancela. Na próxima abertura, com o app fechado, `iniciar.ps1` copia com robocopy, confere quantidade e bytes, grava o novo caminho em `local-dos-dados.txt` e mantém a pasta antiga (nada é apagado). Se algo falhar, continua na pasta antiga e remove o pedido. Disponível só no modo iniciar.bat (`ANALISEI_HOME` definido e SQLite). `exportar-dados-do-docker.bat` continua gravando na pasta padrão. Bloco de mudança testado com pwsh 7 no Linux (robocopy simulado); não testado no Windows real.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.

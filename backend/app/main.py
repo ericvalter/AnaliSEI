@@ -201,7 +201,11 @@ def storage(db: DBSession = DB):
         for flag in (1, 0)
     )
     originals = folder_bytes(config.DATA_DIR / "originals")
+    move = pending_move()
     return {
+        "data_dir": str(config.DATA_DIR),
+        "relocatable": bool(config.ANALISEI_HOME) and url.get_backend_name() == "sqlite",
+        "pending_move": move,
         "database_bytes": database,
         "sei_saved_bytes": saved,
         "sei_cache_bytes": cached,
@@ -211,6 +215,83 @@ def storage(db: DBSession = DB):
         "total_bytes": database + originals,
         "free_bytes": shutil.disk_usage(config.DATA_DIR).free,
     }
+
+
+MOVE_FILE = "mudar-dados-para.txt"
+
+
+class MoveInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=3, max_length=400)
+
+
+def pending_move():
+    if not config.ANALISEI_HOME:
+        return ""
+    request = Path(config.ANALISEI_HOME) / MOVE_FILE
+    try:
+        return request.read_text("utf-8").strip() if request.exists() else ""
+    except OSError:
+        return ""
+
+
+@app.post("/api/v1/storage/move")
+def request_move(body: MoveInput, db: DBSession = DB):
+    """Schedules the copy of the data folder; iniciar.ps1 does it at the next start,
+    with the application closed, and keeps the old folder."""
+    if not config.ANALISEI_HOME or engine.url.get_backend_name() != "sqlite":
+        raise HTTPException(
+            409, "Mudar o local só é possível na versão iniciada pelo iniciar.bat (sem Docker)."
+        )
+    target = Path(body.path.strip().strip('"'))
+    if not target.is_absolute():
+        raise HTTPException(
+            422, "Informe o caminho completo da pasta, por exemplo D:\\AnaliSEI-dados."
+        )
+    target = target.resolve()
+    current = config.DATA_DIR.resolve()
+    if target == current:
+        raise HTTPException(422, "Esta já é a pasta atual dos dados.")
+    if target.is_relative_to(current) or current.is_relative_to(target):
+        raise HTTPException(
+            422, "Escolha uma pasta fora da pasta atual dos dados (e que não a contenha)."
+        )
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise HTTPException(
+            422, "A pasta escolhida já tem arquivos. Escolha uma pasta vazia ou nova."
+        )
+    parent = target if target.exists() else target.parent
+    while not parent.exists() and parent != parent.parent:
+        parent = parent.parent
+    if not parent.exists():
+        raise HTTPException(422, "Esse disco ou pasta não existe neste computador.")
+    try:
+        probe = parent / ".analisei-teste-gravacao"
+        probe.write_bytes(b"ok")
+        probe.unlink()
+    except OSError as exc:
+        raise HTTPException(422, "Não é possível gravar nessa pasta.") from exc
+    needed = storage(db)["total_bytes"]
+    if shutil.disk_usage(parent).free < needed * 1.1 + 50 * 1024 * 1024:
+        raise HTTPException(422, "Não há espaço livre suficiente nesse disco para copiar os dados.")
+    (Path(config.ANALISEI_HOME) / MOVE_FILE).write_text(str(target), "utf-8")
+    return storage(db)
+
+
+@app.delete("/api/v1/storage/move")
+def cancel_move(db: DBSession = DB):
+    if config.ANALISEI_HOME:
+        (Path(config.ANALISEI_HOME) / MOVE_FILE).unlink(missing_ok=True)
+    return storage(db)
+
+
+@app.post("/api/v1/storage/open")
+def open_folder():
+    """Opens the data folder in Windows Explorer (local, single-user pilot)."""
+    if os.name != "nt":
+        raise HTTPException(409, "Abrir a pasta só funciona no Windows.")
+    os.startfile(config.DATA_DIR)  # noqa: S606
+    return {"opened": True}
 
 
 @app.get("/api/v1/analyses")
