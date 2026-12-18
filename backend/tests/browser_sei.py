@@ -175,6 +175,8 @@ def run():
                     ).first.wait_for(timeout=15000)
                     page.get_by_text("O texto SEI está guardado", exact=False).wait_for()
                     assert page.get_by_role("button", name="Baixar textos que faltam").count() == 0
+                    disk = page.get_by_role("region", name="Espaço em disco")
+                    disk.get_by_text("Textos SEI salvos", exact=False).wait_for()
                     page.screenshot(path=os.getenv("SCREENSHOT") or str(directory / "offline.png"))
                     page.get_by_role("button", name="Ler texto", exact=True).click()
                     dialog = page.get_by_role("dialog")
@@ -198,6 +200,9 @@ def run():
                     page.get_by_text("Cache limpo.", exact=False).wait_for()
                     (directory / "remote_down").touch()
                     page.reload()
+                    page.get_by_role("region", name="Espaço em disco").get_by_text(
+                        "Textos SEI salvos (1)", exact=True
+                    ).wait_for()
                     page.get_by_role("button", name="Processos", exact=False).first.click()
                     page.get_by_role("button", name="Ver textos", exact=False).click()
                     assert (

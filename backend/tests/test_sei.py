@@ -514,3 +514,17 @@ def test_query_skips_files_and_keeps_inventory_when_texts_fail(client, remote, m
     assert state["status"] == "completed"
     assert "1 arquivo (PDF ou anexo) fica no SEI" in state["message"]
     assert client.get(base + "/sei-items").json()["total"] == 3
+
+
+def test_storage_reports_disk_use_of_texts_and_database(client, remote):
+    base, _, item = imported_inventory(client, remote)
+    empty = client.get("/api/v1/storage").json()
+    assert empty["sei_saved_bytes"] == empty["sei_cache_bytes"] == 0
+    text = client.post(base + f"/sei-items/{item['id']}/read").json()
+    assert client.get("/api/v1/storage").json()["sei_cache_bytes"] > 0
+    client.post(base + f"/sei-items/{item['id']}/contents/{text['id']}/keep")
+    used = client.get("/api/v1/storage").json()
+    assert used["sei_saved_bytes"] > 0 and used["sei_cache_bytes"] == 0
+    assert used["sei_saved_count"] == 1
+    assert used["database_bytes"] > 0 and used["free_bytes"] > 0
+    assert used["total_bytes"] == used["database_bytes"] + used["originals_bytes"]

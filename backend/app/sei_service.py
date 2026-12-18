@@ -388,7 +388,7 @@ def keep_process_texts(collection_id, token, analysis_id, process_id, summary):
     with Session() as db:
         items, saved = offline_candidates(db, analysis_id, process_id)
         pending = [i.id for i in items if i.id not in saved]
-    kept, files, failed, stopped = 0, 0, 0, ""
+    kept, files, failed, stopped, reasons = 0, 0, 0, "", {}
     for index, item_id in enumerate(pending):
         with Session() as db:
             progress = db.execute(
@@ -413,13 +413,20 @@ def keep_process_texts(collection_id, token, analysis_id, process_id, summary):
                     files += 1
                 elif exc.code == "interaction_required":
                     stopped = str(exc)
+                    logger.warning("Download de textos interrompido: SEI %s (%s)", item.number, exc)
                     break
                 else:
                     failed += 1
-                    logger.info("Texto SEI não guardado: item=%s motivo=%s", item_id, exc.code)
+                    reasons[str(exc)] = reasons.get(str(exc), 0) + 1
+                    logger.warning(
+                        "Texto SEI não guardado: SEI %s motivo=%s (%s)", item.number, exc.code, exc
+                    )
             except Exception as exc:  # one bad document must not lose the inventory
                 db.rollback()
                 failed += 1
+                reasons["Erro interno ao gravar o texto."] = (
+                    reasons.get("Erro interno ao gravar o texto.", 0) + 1
+                )
                 logger.warning(
                     "Texto SEI não guardado: item=%s tipo=%s", item_id, type(exc).__name__
                 )
@@ -441,6 +448,9 @@ def keep_process_texts(collection_id, token, analysis_id, process_id, summary):
         parts.append(
             f"{failed} não {'pôde' if failed == 1 else 'puderam'} ser lidos; atualize para tentar de novo."
         )
+        # The most frequent reasons, so the user can tell what the origin answered.
+        top = sorted(reasons.items(), key=lambda r: -r[1])[:2]
+        parts.append("Motivo: " + "; ".join(f"{m} ({n})" for m, n in top))
     if stopped:
         parts.append(f"Download interrompido: {stopped}")
     return " ".join(parts)
