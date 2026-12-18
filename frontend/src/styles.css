@@ -873,6 +873,18 @@ tr:hover td {
 .sei-url-warning {
   color: #856945;
 }
+.sei-results-paste {
+  margin-top: 15px;
+  padding: 12px;
+  border: 1px dashed #c9d4c2;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.sei-results-paste textarea {
+  width: 100%;
+  margin-top: 8px;
+  resize: vertical;
+}
 .sei-awaiting {
   display: grid;
   gap: 8px;

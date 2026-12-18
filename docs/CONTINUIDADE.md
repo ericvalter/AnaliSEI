@@ -117,6 +117,18 @@ Verificações executadas no ambiente do agente em 18/12/2026: 53 testes backend
 
 Pendente: uso real pelo usuário na Anatel com essa interface; medir se reduz o esforço no lote.
 
+### Lote por resultados colados (18/12/2026)
+
+O usuário avaliou que uma verificação por processo inviabiliza a carga em lote. No módulo: a verificação é cobrada por pesquisa (não por processo); o resultado traz até 50 processos por página, cada um com seu link de listagem assinado; a pesquisa livre aceita operadores. O servidor deixa de cobrar a verificação nas chamadas AJAX de paginação (`isPaginacao`); **não usar isso a partir do backend**, pois seria contornar a proteção.
+
+Entregue, com escolha explícita do usuário:
+
+- `POST /api/v1/analyses/{id}/sei-collections/from-results` com `{markup}` (HTML colado, até 4 MB). `result_links` em `sei_connector.py` extrai âncoras cujo texto é um número de processo e cujo `href` passa por `safe_url` para `md_pesq_processo_exibir.php`. Enfileira apenas processos Anatel da análise (até 50), com o link de cada um; responde `matched`, `missing` e `ignored`. Nenhuma requisição à origem na extração.
+- Tela: campo **Carregar vários processos de uma vez**, que lê `text/html` da área de transferência. Conteúdo só em texto puro gera orientação para copiar direto do navegador.
+- Testes: dois testes backend (lote, links externos ignorados, nenhuma pesquisa/verificação feita pelo backend, reutilização em nova atualização do lote; colagem sem links ou sem processos da análise) e etapa no `browser_sei.py` com colagem sintética. 55 testes backend passaram, 1 pulado (Tesseract inglês).
+
+Não verificado com a Anatel real: se a pesquisa livre com vários números ligados por OU retorna todos; se a cópia (Ctrl+A/Ctrl+C) no navegador do usuário preserva os `href`; por quanto tempo os links assinados continuam válidos (não há prazo no código lido).
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.

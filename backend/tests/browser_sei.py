@@ -16,12 +16,13 @@ ROOT = BACKEND.parent
 
 
 def fixture_server(mode):
-    from sei_fixtures import FakeAnatel
+    from sei_fixtures import SECOND, FakeAnatel, listing
 
     from app import sei_connector
 
     remote = FakeAnatel()
     remote.challenge = True
+    remote.listings["second"] = listing(number=SECOND)
 
     def factory(**kwargs):
         remote.fail = Path(os.environ["TEST_SEI_REMOTE_DOWN"]).exists()
@@ -41,6 +42,9 @@ def fixture_server(mode):
 
 
 def run():
+    sys.path.insert(0, str(BACKEND))  # sei_fixtures imports the app package
+    from sei_fixtures import SECOND, results_page
+
     with tempfile.TemporaryDirectory(prefix="analisei-sei-browser-") as temporary:
         directory = Path(temporary)
         port = os.getenv("TEST_WEB_PORT", "8101")
@@ -194,12 +198,41 @@ def run():
                     page.wait_for_function(
                         "document.querySelector('.sei-table tbody')?.rows.length === 1"
                     )
+                    # Batch: one pasted results page queues every process of the analysis.
+                    (directory / "remote_down").unlink()
+                    page.get_by_label("Buscar no inventário SEI").fill("")
+                    api(base + "/processes", {"number": SECOND, "installation": "Anatel"})
+                    page.reload()
+                    page.get_by_role("button", name="Inventário SEI", exact=True).click()
+                    page.get_by_label("Colar resultados da pesquisa pública").focus()
+                    page.evaluate(
+                        """markup => {
+                            const data = new DataTransfer();
+                            data.setData('text/html', markup);
+                            data.setData('text/plain', 'resultados');
+                            document.activeElement.dispatchEvent(
+                                new ClipboardEvent('paste', { clipboardData: data, bubbles: true })
+                            );
+                        }""",
+                        results_page(
+                            [
+                                (process["number"], "synthetic_process"),
+                                (SECOND, "second"),
+                                ("53500.999999/2026-99", "other"),
+                            ]
+                        ),
+                    )
+                    page.get_by_text("2 processos enviados para consulta", exact=False).wait_for()
+                    page.get_by_text("foi ignorado", exact=False).wait_for()
+                    page.get_by_text(
+                        f"{SECOND} · Inventário atualizado", exact=False
+                    ).first.wait_for(timeout=15000)
                     page.set_viewport_size({"width": 390, "height": 844})
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert not errors, errors
                     browser.close()
                 print(
-                    "Inventário e texto passaram no navegador: verificação, link público, restritos, tabela, cache, offline, falha preservando dados, busca e tela móvel."
+                    "Inventário e texto passaram no navegador: verificação, link público, lote colado, restritos, tabela, cache, offline, falha preservando dados, busca e tela móvel."
                 )
             except Exception:
                 log.flush()

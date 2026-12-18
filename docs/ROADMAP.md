@@ -10,7 +10,8 @@ Preservar o caminho funcional pelo link da listagem e o restante do fluxo. Não 
 
 - [x] Avaliar viabilidade: a verificação é conferida no servidor da Anatel e resulta em um link de listagem assinado; o aplicativo não a conclui por conta própria (ver guia de continuidade).
 - [x] Simplificar a passagem do link: cópia do número ao abrir a pesquisa, consulta ao colar link válido e quadro de processos aguardando verificação.
-- [ ] Confirmar com uso real na Anatel que a passagem simplificada funciona no lote.
+- [x] Carga em lote colando a página de resultados da pesquisa pública: uma verificação por pesquisa, links assinados de cada processo.
+- [ ] Confirmar com uso real na Anatel: pesquisa com vários números, cópia dos resultados com links e validade dos links.
 - [ ] Somente após viabilidade demonstrada, integrar e testar expiração, cancelamento e nova exigência de verificação.
 
 ## Etapa 1 — Catálogo e leitura

@@ -7,6 +7,7 @@ import httpx
 from app.sei_connector import BASE
 
 NUMBER = "53500.000001/2026-10"
+SECOND = "53500.000002/2026-55"
 PROCESS_URL = BASE + "md_pesq_processo_exibir.php?md_pesq_parametros=synthetic_process"
 DOC_URL = BASE + "md_pesq_documento_consulta_externa.php?md_pesq_parametros=synthetic_document"
 SEARCH_FORM = """<html><body><form id="seiSearch" action="md_pesq_processo_pesquisar.php?acao_externa=protocolo_pesquisar">
@@ -56,6 +57,7 @@ class FakeAnatel:
     def __init__(self):
         self.calls = []
         self.listing = listing()
+        self.listings = {}  # md_pesq_parametros -> listing, for several processes
         self.document = document()
         self.challenge = False
         self.fail = False
@@ -82,8 +84,11 @@ class FakeAnatel:
                 },
             )
         if path.endswith("md_pesq_processo_exibir.php"):
+            key = request.url.params.get("md_pesq_parametros", "")
             return httpx.Response(
-                200, text=self.listing, headers={"content-type": "text/html; charset=utf-8"}
+                200,
+                text=self.listings.get(key, self.listing),
+                headers={"content-type": "text/html; charset=utf-8"},
             )
         if path.endswith("md_pesq_documento_consulta_externa.php"):
             return httpx.Response(
@@ -97,3 +102,14 @@ class FakeAnatel:
 
     def factory(self, **kwargs):
         return httpx.Client(transport=httpx.MockTransport(self.handler), trust_env=False, **kwargs)
+
+
+def results_page(entries):
+    """Rich-text copy of a public search results page: (number, md_pesq_parametros) pairs."""
+    rows = "".join(
+        f'<tr><td><a href="{BASE}md_pesq_processo_exibir.php?md_pesq_parametros={key}">'
+        f'<img alt="Acessar"></a>Processo nº <a href="{BASE}md_pesq_processo_exibir.php?'
+        f'md_pesq_parametros={key}">{number}</a></td></tr>'
+        for number, key in entries
+    )
+    return f"<html><body><table>{rows}</table></body></html>"

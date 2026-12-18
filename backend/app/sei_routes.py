@@ -19,7 +19,7 @@ from .models import (
     Source,
     analysis_processes,
 )
-from .sei_connector import SEARCH_URL, SeiError, norm, safe_url
+from .sei_connector import SEARCH_URL, SeiError, norm, result_links, safe_url
 from .sei_service import content_view, read_item, unpack
 
 router = APIRouter(prefix="/api/v1/analyses/{analysis_id}")
@@ -30,6 +30,11 @@ class CollectionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     process_ids: list[str] = Field(min_length=1, max_length=20)
     source_url: str = Field(default="", max_length=5000)
+
+
+class ResultsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    markup: str = Field(min_length=1, max_length=4_000_000)
 
 
 def require_analysis(db, analysis_id):
@@ -97,8 +102,13 @@ def create_collections(analysis_id: str, body: CollectionInput, db: Session = DB
         raise HTTPException(
             422, "A consulta pública está disponível apenas para processos da Anatel."
         )
+    return {"items": enqueue(db, analysis_id, processes, {p.id: source_url for p in processes})}
+
+
+def enqueue(db, analysis_id, processes, links):
     result = []
     for process in processes:
+        source_url = links.get(process.id, "")
         existing = db.scalar(
             select(SeiCollection).where(
                 SeiCollection.analysis_id == analysis_id,
@@ -133,8 +143,54 @@ def create_collections(analysis_id: str, body: CollectionInput, db: Session = DB
                     pass  # Durable queued record is recovered by the scheduler.
         else:
             row = existing
+            if source_url and row.status == "queued" and row.source_url != source_url:
+                row.source_url = source_url
+                db.commit()
         result.append(collection_view(db, row))
-    return {"items": result}
+    return result
+
+
+@router.post("/sei-collections/from-results", status_code=202)
+def create_collections_from_results(analysis_id: str, body: ResultsInput, db: Session = DB):
+    """Queue every process of the analysis found in a pasted SEI results page.
+
+    The user runs the search and the verification on the official page; this only reads the
+    signed listing links that the results page already contains.
+    """
+    require_analysis(db, analysis_id)
+    try:
+        links = result_links(body.markup)
+    except SeiError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not links:
+        raise HTTPException(
+            422,
+            "O conteúdo colado não trouxe links de processos. Na página de resultados da "
+            "pesquisa pública, selecione tudo, copie e cole novamente.",
+        )
+    processes = list(
+        db.scalars(
+            select(Process)
+            .join(analysis_processes, analysis_processes.c.process_id == Process.id)
+            .where(analysis_processes.c.analysis_id == analysis_id)
+            .order_by(Process.number)
+        )
+    )
+    anatel = [p for p in processes if p.installation.strip().casefold() == "anatel"]
+    matched = [p for p in anatel if p.number in links]
+    if not matched:
+        raise HTTPException(
+            422, "Nenhum processo da Anatel desta análise aparece nos resultados colados."
+        )
+    if len(matched) > 50:
+        raise HTTPException(422, "Cole uma página de resultados por vez (até 50 processos).")
+    known = {p.number for p in processes}
+    return {
+        "items": enqueue(db, analysis_id, matched, {p.id: links[p.number] for p in matched}),
+        "matched": [p.number for p in matched],
+        "missing": [p.number for p in anatel if p.number not in links],
+        "ignored": len([n for n in links if n not in known]),
+    }
 
 
 @router.get("/sei-collections")

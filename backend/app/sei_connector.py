@@ -144,6 +144,25 @@ def link_from(node, base):
     return ""
 
 
+PROCESS_NUMBER = re.compile(r"\d{5}\.\d{6}/\d{4}-\d{2}")
+
+
+def result_links(markup):
+    """Signed listing links per process number in a results page the user copied and pasted."""
+    links = {}
+    for anchor in Tree(markup).root.all("a"):
+        number = anchor.text().strip()
+        if not PROCESS_NUMBER.fullmatch(number):
+            continue
+        try:
+            url = safe_url(anchor.attrs.get("href", ""))
+        except SeiError:
+            continue
+        if urlsplit(url).path.endswith("md_pesq_processo_exibir.php"):
+            links.setdefault(number, url)
+    return links
+
+
 def check_interaction(root):
     challenge = any(
         "cf-turnstile" in node.attrs.get("class", "").split()
@@ -382,7 +401,7 @@ class AnatelClient:
             ) from exc
 
     def inventory(self, number, source_url=""):
-        if not re.fullmatch(r"\d{5}\.\d{6}/\d{4}-\d{2}", number):
+        if not PROCESS_NUMBER.fullmatch(number):
             raise SeiError("unavailable", "Número de processo inválido.")
         if source_url:
             source_url = safe_url(source_url)

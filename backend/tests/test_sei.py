@@ -4,7 +4,15 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
-from sei_fixtures import DOC_URL, NUMBER, PROCESS_URL, FakeAnatel, document, listing
+from sei_fixtures import (
+    DOC_URL,
+    NUMBER,
+    PROCESS_URL,
+    FakeAnatel,
+    document,
+    listing,
+    results_page,
+)
 from sqlalchemy import select
 from test_workflow import area
 
@@ -384,3 +392,53 @@ def test_external_response_size_is_limited(remote, monkeypatch):
     monkeypatch.setattr(sei_connector, "MAX_BYTES", 50)
     with AnatelClient() as client, pytest.raises(SeiError, match="limite de leitura"):
         client.inventory(NUMBER, PROCESS_URL)
+
+
+def test_pasted_results_queue_every_process_of_the_analysis(client, remote):
+    base = area(client)
+    other = "53500.000002/2026-55"
+    absent = "53500.000003/2026-00"
+    first = process(client, base)
+    second = client.post(base + "/processes", json={"installation": "Anatel", "number": other})
+    third = client.post(base + "/processes", json={"installation": "Anatel", "number": absent})
+    second, third = second.json()["id"], third.json()["id"]
+    remote.listings["second"] = listing(number=other)
+    remote.challenge = True
+    markup = results_page([(NUMBER, "first"), (other, "second"), ("53500.999999/2026-99", "x")])
+    markup += '<a href="https://example.com/md_pesq_processo_exibir.php">53500.000003/2026-00</a>'
+    result = client.post(base + "/sei-collections/from-results", json={"markup": markup})
+    assert result.status_code == 202, result.text
+    body = result.json()
+    assert body["matched"] == [NUMBER, other]
+    assert body["missing"] == [absent]
+    assert body["ignored"] == 1
+    for row in body["items"]:
+        collect_inventory(row["id"])
+    rows = {r["process_id"]: r for r in client.get(base + "/sei-collections").json()}
+    assert rows[first]["status"] == rows[second]["status"] == "completed"
+    assert third not in rows
+    # Only the signed listing pages were requested: no search, no verification, no documents.
+    paths = {call.url.path.rsplit("/", 1)[-1] for call in remote.calls}
+    assert paths == {"md_pesq_processo_exibir.php"}
+    # Later updates of the whole batch reuse the links without a new verification.
+    again = client.post(base + "/sei-collections", json={"process_ids": [first, second]})
+    for row in again.json()["items"]:
+        collect_inventory(row["id"])
+    rows = {r["process_id"]: r for r in client.get(base + "/sei-collections").json()}
+    assert rows[first]["status"] == rows[second]["status"] == "completed"
+
+
+def test_pasted_results_without_links_or_matches_are_explained(client, remote):
+    base = area(client)
+    process(client, base)
+    plain = client.post(
+        base + "/sei-collections/from-results", json={"markup": f"Processo nº {NUMBER}"}
+    )
+    assert plain.status_code == 422 and "não trouxe links" in plain.json()["detail"]
+    unrelated = client.post(
+        base + "/sei-collections/from-results",
+        json={"markup": results_page([("53500.999999/2026-99", "x")])},
+    )
+    assert unrelated.status_code == 422 and "Nenhum processo" in unrelated.json()["detail"]
+    assert client.get(base + "/sei-collections").json() == []
+    assert remote.calls == []

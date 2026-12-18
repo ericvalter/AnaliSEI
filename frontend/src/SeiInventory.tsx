@@ -168,6 +168,45 @@ export function SeiInventory({
     }
   }
 
+  async function pasteResults(markup: string, text: string) {
+    setError('');
+    setNotice('');
+    if (!markup.trim()) {
+      setError(
+        /\d{5}\.\d{6}\/\d{4}-\d{2}/.test(text)
+          ? 'O conteúdo colado veio sem os links dos processos. Copie diretamente da página de resultados no navegador, sem passar por um editor de texto.'
+          : 'Cole aqui a página de resultados da pesquisa pública da Anatel.',
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api<{ matched: string[]; missing: string[]; ignored: number }>(
+        `${base}/sei-collections/from-results`,
+        json('POST', { markup }),
+      );
+      const parts = [
+        result.matched.length === 1
+          ? `1 processo enviado para consulta: ${result.matched[0]}.`
+          : `${result.matched.length} processos enviados para consulta: ${result.matched.join(', ')}.`,
+      ];
+      if (result.missing.length)
+        parts.push(`Não apareceram nestes resultados: ${result.missing.join(', ')}.`);
+      if (result.ignored)
+        parts.push(
+          result.ignored === 1
+            ? '1 processo dos resultados não pertence a esta análise e foi ignorado.'
+            : `${result.ignored} processos dos resultados não pertencem a esta análise e foram ignorados.`,
+        );
+      setNotice(parts.join(' '));
+      await refresh();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function clearCache() {
     if (
       !window.confirm(
@@ -286,6 +325,31 @@ export function SeiInventory({
           e copie o endereço da página que lista os documentos. Ao colar esse link acima, a consulta
           começa na hora. As próximas atualizações reutilizam o link enquanto ele estiver válido.
         </p>
+        <div className="sei-results-paste">
+          <strong>Carregar vários processos de uma vez</strong>
+          <p className="sei-hint">
+            Na pesquisa pública, faça uma pesquisa que traga os processos da análise (por exemplo,
+            vários números separados por OU na pesquisa livre) e conclua a verificação. Na página de
+            resultados, selecione tudo (Ctrl+A), copie e cole abaixo. O AnaliSEI consulta os
+            processos desta análise que aparecem ali e ignora os demais. Se houver mais de uma
+            página de resultados, repita em cada página.
+          </p>
+          <textarea
+            aria-label="Colar resultados da pesquisa pública"
+            placeholder="Cole aqui a página de resultados da pesquisa pública"
+            rows={2}
+            value=""
+            disabled={busy || !anatel.length}
+            onChange={() => undefined}
+            onPaste={(e) => {
+              e.preventDefault();
+              pasteResults(
+                e.clipboardData.getData('text/html'),
+                e.clipboardData.getData('text/plain'),
+              );
+            }}
+          />
+        </div>
         {awaiting.length > 0 && (
           <div className="sei-awaiting" aria-label="Processos aguardando verificação">
             <strong>
