@@ -15,6 +15,24 @@ import { api, json, type Process, type SeiCollection, type SeiItem, type SeiText
 
 const SEARCH_URL =
   'https://sei.anatel.gov.br/sei/modulos/pesquisa/md_pesq_processo_pesquisar.php?acao_externa=protocolo_pesquisar&acao_origem_externa=protocolo_pesquisar&id_orgao_acesso_externo=0';
+const LISTING_PATH = '/sei/modulos/pesquisa/md_pesq_processo_exibir.php';
+// Pre-check only, to start the query as soon as a listing link is pasted. The backend still
+// validates host, route and process number before any request.
+export const listingUrl = (value: string) => {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' &&
+      url.hostname === 'sei.anatel.gov.br' &&
+      (url.port === '' || url.port === '443') &&
+      !url.username &&
+      !url.password &&
+      url.pathname === LISTING_PATH
+      ? url.href
+      : '';
+  } catch {
+    return '';
+  }
+};
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
 const dateTime = (value: number) => new Date(value * 1000).toLocaleString('pt-BR');
@@ -53,6 +71,14 @@ export function SeiInventory({
   const [notice, setNotice] = useState('');
   const [reader, setReader] = useState<{ item: SeiItem; version?: string } | null>(null);
   const sequence = useRef(0);
+  const urlInput = useRef<HTMLInputElement>(null);
+  const [focusLink, setFocusLink] = useState(false);
+  useEffect(() => {
+    // The field is enabled only after the process selection renders.
+    if (!focusLink || !processId || busy) return;
+    urlInput.current?.focus();
+    setFocusLink(false);
+  }, [focusLink, processId, busy]);
   const anatel = processes.filter((p) => p.installation.trim().toLowerCase() === 'anatel');
 
   const refresh = useCallback(async () => {
@@ -94,7 +120,36 @@ export function SeiInventory({
     return () => window.clearInterval(timer);
   }, [pending, refresh]);
 
-  async function collect() {
+  const latest = collections.filter(
+    (c, i, rows) => rows.findIndex((r) => r.process_id === c.process_id) === i,
+  );
+  const awaiting = latest.filter(
+    (c) => c.status === 'interaction_required' && anatel.some((p) => p.id === c.process_id),
+  );
+
+  function openSearch(number: string) {
+    // Copies only the number; the search and the verification stay with the user on the SEI page.
+    const guide = `Cole o número ${number} na pesquisa pública, conclua a verificação e abra o processo. Depois copie o endereço da página com a lista de documentos e cole-o no campo Link público da listagem.`;
+    setError('');
+    // The clipboard API exists only in secure contexts (localhost, not http://analisei:8001).
+    if (!window.isSecureContext || !navigator.clipboard) {
+      setNotice(`Copie o número ${number}. ${guide}`);
+      return;
+    }
+    setNotice(`Número ${number} copiado. ${guide}`);
+    navigator.clipboard
+      .writeText(number)
+      .catch(() => setNotice(`Copie o número ${number}. ${guide}`));
+  }
+
+  function provideLink(id: string) {
+    setProcessId(id);
+    setSourceUrl('');
+    setOffset(0);
+    setFocusLink(true);
+  }
+
+  async function collect(link = sourceUrl) {
     const ids = processId ? [processId] : anatel.map((p) => p.id);
     if (!ids.length) return;
     setBusy(true);
@@ -103,7 +158,7 @@ export function SeiInventory({
     try {
       await api(
         `${base}/sei-collections`,
-        json('POST', { process_ids: ids, source_url: sourceUrl.trim() }),
+        json('POST', { process_ids: ids, source_url: link.trim() }),
       );
       await refresh();
     } catch (e) {
@@ -166,7 +221,7 @@ export function SeiInventory({
           <button
             className="primary"
             disabled={busy || !anatel.length || (!processId && anatel.length > 20)}
-            onClick={collect}
+            onClick={() => collect()}
           >
             {busy ? <LoaderCircle className="spin" size={17} /> : <RefreshCw size={17} />}Consultar
             SEI
@@ -176,6 +231,10 @@ export function SeiInventory({
             href={SEARCH_URL}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              const selected = anatel.find((p) => p.id === processId);
+              if (selected) openSearch(selected.number);
+            }}
           >
             <ExternalLink size={16} />
             Abrir pesquisa pública
@@ -200,20 +259,67 @@ export function SeiInventory({
             type="url"
             aria-label="Link público da listagem"
             placeholder="Selecione um processo e cole o endereço da página Pesquisa Processual do SEI"
+            ref={urlInput}
             value={sourceUrl}
             disabled={!processId || busy}
             onChange={(e) => setSourceUrl(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData('text');
+              const link = listingUrl(pasted);
+              if (!link) return;
+              e.preventDefault();
+              setSourceUrl(link);
+              collect(link);
+            }}
           />
         </label>
+        {sourceUrl.trim() && !listingUrl(sourceUrl) && (
+          <p className="sei-hint sei-url-warning" role="status">
+            Este endereço não parece ser a página de listagem de um processo na consulta pública da
+            Anatel. Copie o endereço da página Pesquisa Processual, aberta a partir do resultado da
+            pesquisa.
+          </p>
+        )}
         <p className="sei-hint">
-          Se a pesquisa por número pedir verificação, abra a pesquisa pública, localize o processo e
-          copie o endereço da página que lista os documentos. Informe esse link acima. As próximas
-          atualizações reutilizam o link enquanto ele estiver válido.
+          Se a pesquisa por número pedir verificação, selecione o processo e use Abrir pesquisa
+          pública: o número é copiado para você colar no SEI. Conclua a verificação, abra o processo
+          e copie o endereço da página que lista os documentos. Ao colar esse link acima, a consulta
+          começa na hora. As próximas atualizações reutilizam o link enquanto ele estiver válido.
         </p>
+        {awaiting.length > 0 && (
+          <div className="sei-awaiting" aria-label="Processos aguardando verificação">
+            <strong>
+              {awaiting.length === 1
+                ? '1 processo aguarda verificação na pesquisa pública'
+                : `${awaiting.length} processos aguardam verificação na pesquisa pública`}
+            </strong>
+            {awaiting.map((c) => (
+              <div key={c.process_id} className="sei-awaiting-row">
+                <span>{c.process_number}</span>
+                <a
+                  className="text-btn"
+                  href={SEARCH_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Abrir pesquisa pública para ${c.process_number}`}
+                  onClick={() => openSearch(c.process_number)}
+                >
+                  Abrir pesquisa e copiar número
+                </a>
+                <button
+                  className="text-btn"
+                  aria-label={`Informar link de ${c.process_number}`}
+                  onClick={() => provideLink(c.process_id)}
+                >
+                  Informar link
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {collections.length > 0 && (
           <div className="sei-current-queries" aria-live="polite">
-            {collections
-              .filter((c, i, rows) => rows.findIndex((r) => r.process_id === c.process_id) === i)
+            {latest
               .filter((c) => !processId || c.process_id === processId)
               .map((c) => (
                 <div key={c.id} className={`sei-query ${c.status}`}>

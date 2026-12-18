@@ -110,7 +110,14 @@ def run():
                         args=json.loads(os.getenv("BROWSER_ARGS", "[]")),
                         headless=True,
                     )
-                    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                    context = browser.new_context(viewport={"width": 1440, "height": 1000})
+                    context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
+                    # The official search page is never contacted by this synthetic test.
+                    context.route(
+                        "https://sei.anatel.gov.br/**",
+                        lambda route: route.fulfill(content_type="text/html", body="<p>stub</p>"),
+                    )
+                    page = context.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(origin)
@@ -121,13 +128,39 @@ def run():
                         timeout=15000
                     )
                     assert api(base + "/sources") == []
-                    page.get_by_label("Link público da listagem").fill(
-                        "https://sei.anatel.gov.br/sei/modulos/pesquisa/md_pesq_processo_exibir.php?md_pesq_parametros=synthetic_process"
+                    number = process["number"]
+                    awaiting = page.get_by_label("Processos aguardando verificação")
+                    awaiting.get_by_text(number, exact=True).wait_for()
+                    with context.expect_page() as popup:
+                        page.get_by_role("link", name="Abrir pesquisa pública", exact=True).click()
+                    popup.value.close()
+                    page.get_by_text(f"Número {number} copiado.", exact=False).wait_for()
+                    assert page.evaluate("navigator.clipboard.readText()") == number
+                    link_field = page.get_by_label("Link público da listagem")
+                    link_field.fill(
+                        "https://sei.anatel.gov.br/sei/modulos/pesquisa/md_pesq_processo_pesquisar.php"
                     )
-                    page.get_by_role("button", name="Consultar SEI", exact=True).click()
+                    page.get_by_text("não parece ser a página de listagem", exact=False).wait_for()
+                    link_field.fill("")
+                    page.get_by_label("Processo para consulta SEI").select_option("")
+                    page.get_by_role("button", name=f"Informar link de {number}").click()
+                    page.wait_for_function(
+                        "document.activeElement?.ariaLabel === 'Link público da listagem'"
+                    )
+                    page.evaluate(
+                        """link => {
+                            const data = new DataTransfer();
+                            data.setData('text/plain', link);
+                            document.activeElement.dispatchEvent(
+                                new ClipboardEvent('paste', { clipboardData: data, bubbles: true })
+                            );
+                        }""",
+                        "https://sei.anatel.gov.br/sei/modulos/pesquisa/md_pesq_processo_exibir.php?md_pesq_parametros=synthetic_process",
+                    )
                     page.get_by_text("Inventário atualizado", exact=False).first.wait_for(
                         timeout=15000
                     )
+                    assert awaiting.count() == 0
                     page.get_by_role("cell", name="Acesso restrito", exact=False).wait_for()
                     assert page.get_by_role("button", name="Ler texto", exact=True).count() == 1
                     assert api(base + "/sources") == []

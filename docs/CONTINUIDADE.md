@@ -93,6 +93,30 @@ Uma proposta de extensão Chrome/Edge chegou a ser iniciada localmente e foi des
 - Copiar o widget Cloudflare para localhost não garante validação para a Anatel: a configuração e a validação pertencem à origem.
 - Não houve prova de integração da verificação em navegador controlado nem de compatibilidade desse mecanismo com a proteção da Anatel.
 
+### Achados de 18/12/2026 no código público do módulo
+
+Lido o [mod-sei-pesquisa](https://github.com/anatelgovbr/mod-sei-pesquisa) no commit `c72211a` (24/11/2026):
+
+- A verificação é conferida no servidor da Anatel (`CaptchaSEI::verificar()`) ao enviar a pesquisa e a primeira página do resultado AJAX.
+- O link de `md_pesq_processo_exibir.php` sai com parâmetros criptografados e assinatura (`assinarLink`). Por isso o backend lê a listagem apenas com esse link, sem cookies. O resultado útil da verificação é, na prática, esse link.
+- A pesquisa preenche o número a partir do formulário enviado; não há parâmetro de URL documentado para pré-preencher o número.
+- O ambiente do agente não alcança `sei.anatel.gov.br`; os cabeçalhos (`X-Frame-Options`) não foram reconferidos nessa data.
+
+Conclusão: o aplicativo não pode concluir a verificação por conta própria de forma legítima. O usuário escolheu simplificar a passagem do link, mantendo a verificação humana na página oficial; a alternativa de navegador controlado foi apresentada e não escolhida.
+
+### Prova entregue: passagem do link simplificada
+
+Somente interface (`frontend/src/SeiInventory.tsx`); backend, contratos e validações do conector inalterados:
+
+- **Abrir pesquisa pública** com processo selecionado copia o número para a área de transferência e mostra a orientação. A API de área de transferência exige contexto seguro: em `http://analisei:8001` o número é exibido para cópia manual.
+- Colar no campo **Link público da listagem** um endereço `https://sei.anatel.gov.br/.../md_pesq_processo_exibir.php` inicia a consulta na hora. A conferência no navegador é só um atalho; o backend continua validando host, rota e número do processo.
+- Endereço que não parece listagem mostra aviso, sem bloquear o envio manual.
+- Quadro **processos aguardam verificação**, a partir da última consulta de cada processo com `interaction_required`, com **Abrir pesquisa e copiar número** e **Informar link** (seleciona o processo e foca o campo).
+
+Verificações executadas no ambiente do agente em 18/12/2026: 53 testes backend passaram e 1 foi pulado (Tesseract sem idioma inglês); Ruff; build e formatação do frontend; `browser_smoke.py`; `browser_sei.py` ampliado para cópia do número, aviso de link inválido, **Informar link**, consulta ao colar e saída do quadro de pendências. O teste de navegador usa respostas SEI sintéticas e substitui a página oficial por uma página local; não houve consulta real à Anatel.
+
+Pendente: uso real pelo usuário na Anatel com essa interface; medir se reduz o esforço no lote.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.

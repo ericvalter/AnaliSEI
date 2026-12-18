@@ -8,7 +8,9 @@ Avaliar a viabilidade de incorporar a verificação da consulta pública ao apli
 
 Preservar o caminho funcional pelo link da listagem e o restante do fluxo. Não introduzir extensão de navegador nem ampliar essa etapa para automatizar pesquisa, navegação, coleta ou downloads no navegador. A página observada restringe incorporação por iframe e uma janela comum não compartilha sessão automaticamente com o backend; começar pela prova técnica descrita no guia.
 
-- [ ] Validar viabilidade da etapa de verificação na página oficial, com participação humana quando exigida e sem contornar o desafio.
+- [x] Avaliar viabilidade: a verificação é conferida no servidor da Anatel e resulta em um link de listagem assinado; o aplicativo não a conclui por conta própria (ver guia de continuidade).
+- [x] Simplificar a passagem do link: cópia do número ao abrir a pesquisa, consulta ao colar link válido e quadro de processos aguardando verificação.
+- [ ] Confirmar com uso real na Anatel que a passagem simplificada funciona no lote.
 - [ ] Somente após viabilidade demonstrada, integrar e testar expiração, cancelamento e nova exigência de verificação.
 
 ## Etapa 1 — Catálogo e leitura

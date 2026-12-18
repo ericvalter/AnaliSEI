@@ -870,6 +870,29 @@ tr:hover td {
   color: #7c8970;
   margin-top: 10px;
 }
+.sei-url-warning {
+  color: #856945;
+}
+.sei-awaiting {
+  display: grid;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 12px;
+  background: #fbf3e8;
+  color: #856945;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.sei-awaiting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.sei-awaiting-row span {
+  min-width: 160px;
+  font-weight: 600;
+}
 .sei-current-queries {
   display: grid;
   gap: 8px;

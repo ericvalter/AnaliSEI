@@ -97,8 +97,8 @@ Como alternativa manual, acrescente `127.0.0.1 analisei` a `C:\Windows\System32\
 
 1. Cadastre os processos na sua área de análise, com órgão **Anatel**.
 2. Abra **Inventário SEI**, selecione um processo ou um lote de até 20 e clique em **Consultar SEI**.
-3. Se aparecer **Verificação necessária**, use **Abrir pesquisa pública**, consulte o número e abra o resultado do processo no site da Anatel.
-4. Copie o endereço da página **Pesquisa Processual**, que contém a lista dos documentos. Selecione esse processo no AnaliSEI, cole o endereço em **Link público da listagem** e consulte novamente.
+3. Se aparecer **Verificação necessária**, o AnaliSEI lista os processos que aguardam verificação. Use **Abrir pesquisa e copiar número** (ou selecione o processo e use **Abrir pesquisa pública**): o número é copiado para a área de transferência. No site da Anatel, cole o número, conclua a verificação e abra o resultado do processo. A cópia automática do número só funciona em http://localhost:8001; pelo nome `analisei` o aplicativo mostra o número para cópia manual.
+4. Copie o endereço da página **Pesquisa Processual**, que contém a lista dos documentos. No AnaliSEI, use **Informar link** no processo pendente (ou selecione o processo) e cole o endereço em **Link público da listagem**. Ao colar um link de listagem da Anatel, a consulta começa sozinha; também é possível digitar o link e usar **Consultar SEI**.
 5. As atualizações seguintes reutilizam o último link público válido. Caso a origem expire ou invalide o link, obtenha um novo pela consulta pública.
 
 A consulta registra somente metadados: número SEI, tipo/descrição, datas, unidade, acesso observado e link, quando disponíveis. Documentos restritos e processos relacionados permanecem no inventário; um processo relacionado não é incorporado automaticamente à análise. Diferenças de contagem geram **Listagem parcial**, sem presumir que os itens anteriores desapareceram.
