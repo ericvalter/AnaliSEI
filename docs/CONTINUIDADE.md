@@ -127,6 +127,8 @@ Entregue, com escolha explícita do usuário:
 - Tela: campo **Carregar vários processos de uma vez**, que lê `text/html` da área de transferência. Conteúdo só em texto puro gera orientação para copiar direto do navegador.
 - Testes: dois testes backend (lote, links externos ignorados, nenhuma pesquisa/verificação feita pelo backend, reutilização em nova atualização do lote; colagem sem links ou sem processos da análise) e etapa no `browser_sei.py` com colagem sintética. 55 testes backend passaram, 1 pulado (Tesseract inglês).
 
+Depois, a pedido do usuário (“não daria só para colar os números?”), o mesmo quadro ganhou: campo de números (formatados ou 17 dígitos), que cadastra os ausentes como processos Anatel pela rota existente; botão **Copiar pesquisa e abrir Anatel**, que monta `A ou B ou C` (o módulo converte `ou` em OR em `formatarOperadores`), copia para a área de transferência e abre a página oficial. O usuário cola, verifica e envia a pesquisa; o aplicativo não envia nada à Anatel nessa etapa. Teste em `browser_sei.py`.
+
 Não verificado com a Anatel real: se a pesquisa livre com vários números ligados por OU retorna todos; se a cópia (Ctrl+A/Ctrl+C) no navegador do usuário preserva os `href`; por quanto tempo os links assinados continuam válidos (não há prazo no código lido).
 
 ### Como continuar

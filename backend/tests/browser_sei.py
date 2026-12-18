@@ -201,9 +201,22 @@ def run():
                     # Batch: one pasted results page queues every process of the analysis.
                     (directory / "remote_down").unlink()
                     page.get_by_label("Buscar no inventário SEI").fill("")
-                    api(base + "/processes", {"number": SECOND, "installation": "Anatel"})
                     page.reload()
                     page.get_by_role("button", name="Inventário SEI", exact=True).click()
+                    page.get_by_label("Números dos processos para o lote").fill(
+                        f"{process['number']}\n{SECOND.replace('.', '').replace('/', '').replace('-', '')}"
+                    )
+                    with context.expect_page() as popup:
+                        page.get_by_role("link", name="Copiar pesquisa e abrir Anatel").click()
+                    popup.value.close()
+                    query = f"{process['number']} ou {SECOND}"
+                    assert page.get_by_label("Pesquisa montada").input_value() == query
+                    assert page.evaluate("navigator.clipboard.readText()") == query
+                    page.get_by_text("Pesquisa copiada com 2 processos", exact=False).wait_for()
+                    page.wait_for_function(
+                        "n => [...document.querySelectorAll('option')].some(o => o.text === n)",
+                        arg=SECOND,
+                    )
                     page.get_by_label("Colar resultados da pesquisa pública").focus()
                     page.evaluate(
                         """markup => {

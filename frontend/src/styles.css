@@ -885,6 +885,18 @@ tr:hover td {
   margin-top: 8px;
   resize: vertical;
 }
+.sei-batch-label {
+  display: block;
+  margin-top: 8px;
+}
+.sei-batch-label textarea,
+.sei-batch-query {
+  width: 100%;
+  margin-top: 6px;
+}
+.sei-batch-open {
+  margin-top: 10px;
+}
 .sei-awaiting {
   display: grid;
   gap: 8px;

@@ -33,6 +33,15 @@ export const listingUrl = (value: string) => {
     return '';
   }
 };
+// Formatted NUPs or 17 plain digits, in any order and separated by anything.
+export const processNumbers = (value: string) => {
+  const found = value.match(/\d{5}\.\d{6}\/\d{4}-\d{2}|(?<!\d)\d{17}(?!\d)/g) || [];
+  const numbers = found.map((n) => {
+    const d = n.replace(/\D/g, '');
+    return `${d.slice(0, 5)}.${d.slice(5, 11)}/${d.slice(11, 15)}-${d.slice(15)}`;
+  });
+  return [...new Set(numbers)];
+};
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
 const dateTime = (value: number) => new Date(value * 1000).toLocaleString('pt-BR');
@@ -50,11 +59,13 @@ export function SeiInventory({
   base,
   processes,
   addProcess,
+  reloadProcesses,
   openPdf,
 }: {
   base: string;
   processes: Process[];
   addProcess: () => void;
+  reloadProcesses: () => Promise<void>;
   openPdf: (sourceId: string, page: number) => void;
 }) {
   const [items, setItems] = useState<SeiItem[]>([]);
@@ -71,6 +82,8 @@ export function SeiInventory({
   const [notice, setNotice] = useState('');
   const [reader, setReader] = useState<{ item: SeiItem; version?: string } | null>(null);
   const sequence = useRef(0);
+  const [batchNumbers, setBatchNumbers] = useState('');
+  const [batchQuery, setBatchQuery] = useState('');
   const urlInput = useRef<HTMLInputElement>(null);
   const [focusLink, setFocusLink] = useState(false);
   useEffect(() => {
@@ -166,6 +179,47 @@ export function SeiInventory({
     } finally {
       setBusy(false);
     }
+  }
+
+  function prepareBatch(event: React.MouseEvent) {
+    // Builds the free-text query and opens the official page; the user pastes it, completes the
+    // verification and submits the search there. Nothing is sent to the SEI from here.
+    setError('');
+    const typed = processNumbers(batchNumbers);
+    if (batchNumbers.trim() && !typed.length) {
+      event.preventDefault();
+      setError('Nenhum número de processo reconhecido. Use o formato 53500.000001/2026-10.');
+      return;
+    }
+    const numbers = typed.length ? typed : anatel.map((p) => p.number);
+    if (!numbers.length) {
+      event.preventDefault();
+      setError('Cole os números dos processos ou cadastre processos da Anatel nesta análise.');
+      return;
+    }
+    const searchText = numbers.join(' ou ');
+    setBatchQuery(searchText);
+    const guide = `Na página da Anatel, cole a pesquisa no campo Pesquisa livre, conclua a verificação e clique em Pesquisar. Depois selecione toda a página de resultados (Ctrl+A), copie e cole no campo abaixo.`;
+    const copied = window.isSecureContext && navigator.clipboard;
+    setNotice(
+      `${copied ? 'Pesquisa copiada' : 'Copie a pesquisa montada'} com ${numbers.length} ${numbers.length === 1 ? 'processo' : 'processos'}. ${guide}`,
+    );
+    if (copied)
+      navigator.clipboard
+        .writeText(searchText)
+        .catch(() => setNotice(`Copie a pesquisa montada. ${guide}`));
+    const known = new Set(anatel.map((p) => p.number));
+    const missing = typed.filter((n) => !known.has(n));
+    if (!missing.length) return;
+    (async () => {
+      try {
+        for (const number of missing)
+          await api(`${base}/processes`, json('POST', { number, installation: 'Anatel' }));
+        await reloadProcesses();
+      } catch (e) {
+        setError(`Não foi possível cadastrar todos os processos: ${errorText(e)}`);
+      }
+    })();
   }
 
   async function pasteResults(markup: string, text: string) {
@@ -327,12 +381,43 @@ export function SeiInventory({
         </p>
         <div className="sei-results-paste">
           <strong>Carregar vários processos de uma vez</strong>
+          <label className="sei-batch-label">
+            1. Números dos processos (opcional)
+            <textarea
+              aria-label="Números dos processos para o lote"
+              placeholder="Cole os números, um por linha ou separados por vírgula. Em branco, usa os processos da Anatel desta análise."
+              rows={2}
+              value={batchNumbers}
+              onChange={(e) => setBatchNumbers(e.target.value)}
+            />
+          </label>
+          <a
+            className="secondary sei-link sei-batch-open"
+            href={SEARCH_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={prepareBatch}
+          >
+            <ExternalLink size={16} />
+            Copiar pesquisa e abrir Anatel
+          </a>
+          {batchQuery && (
+            <input
+              className="sei-batch-query"
+              aria-label="Pesquisa montada"
+              readOnly
+              value={batchQuery}
+              onFocus={(e) => e.target.select()}
+            />
+          )}
           <p className="sei-hint">
-            Na pesquisa pública, faça uma pesquisa que traga os processos da análise (por exemplo,
-            vários números separados por OU na pesquisa livre) e conclua a verificação. Na página de
-            resultados, selecione tudo (Ctrl+A), copie e cole abaixo. O AnaliSEI consulta os
-            processos desta análise que aparecem ali e ignora os demais. Se houver mais de uma
-            página de resultados, repita em cada página.
+            2. Na Anatel, cole a pesquisa no campo Pesquisa livre, conclua a verificação e clique em
+            Pesquisar. Números novos são cadastrados nesta análise como processos da Anatel.
+          </p>
+          <p className="sei-hint">
+            3. Na página de resultados, selecione tudo (Ctrl+A), copie e cole abaixo. O AnaliSEI
+            consulta os processos desta análise que aparecem ali e ignora os demais. Se houver mais
+            de uma página de resultados, repita em cada página.
           </p>
           <textarea
             aria-label="Colar resultados da pesquisa pública"

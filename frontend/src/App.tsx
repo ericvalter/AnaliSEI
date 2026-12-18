@@ -511,6 +511,7 @@ export default function App() {
                 base={base}
                 processes={processes}
                 addProcess={() => setModal('process')}
+                reloadProcesses={() => refresh()}
                 openPdf={(sourceId, number) => {
                   const source = sources.find((s) => s.id === sourceId);
                   if (source) open(source, number);
