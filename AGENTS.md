@@ -37,7 +37,7 @@ Este repositório integra o projeto de leitura do SEI. O objetivo é reunir e an
 - Não apagar volumes/banco nem usar `docker compose down -v` para solucionar problemas. Migrações devem preservar dados existentes.
 - Docker publica em `127.0.0.1:8001`; outro projeto usa 8000. A porta interna do contêiner permanece 8000. O nome opcional `analisei` depende do arquivo hosts.
 - O piloto é individual/local, sem autenticação de usuários. Não expor em rede como se já houvesse controle de acesso.
-- Docker é o caminho de execução entregue; existe alternativa local Python/SQLite com trabalhador persistente. Não há medição que atribua lentidão ao Docker; não migrar a infraestrutura com base nessa hipótese.
+- Há dois caminhos de execução: Docker (PostgreSQL/Redis/Celery) e `iniciar.bat` no Windows sem Docker (SQLite, `TASK_MODE=local`, dados em `%LOCALAPPDATA%\AnaliSEI\dados`). Em 18/12/2026 o usuário pediu sair do Docker porque a VM do WSL consumia recursos do PC; `exportar-dados-do-docker.bat` copia os dados sem alterar os volumes. Manter os dois caminhos funcionando e as migrações compatíveis com SQLite e PostgreSQL.
 
 ## Conector e verificação Anatel
 
