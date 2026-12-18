@@ -118,6 +118,7 @@ export default function App() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [total, setTotal] = useState(0);
   const [view, setView] = useState<View>('documents');
+  const [seiProcess, setSeiProcess] = useState('');
   const [modal, setModal] = useState<ModalName>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -326,6 +327,7 @@ export default function App() {
             className={view === 'sei' ? 'nav-item active' : 'nav-item'}
             onClick={() => {
               setView('sei');
+              setSeiProcess('');
               setSelected('');
             }}
           >
@@ -507,8 +509,9 @@ export default function App() {
             )}
             {view === 'sei' && (
               <SeiInventory
-                key={analysisId}
+                key={analysisId + seiProcess}
                 base={base}
+                initialProcessId={seiProcess}
                 processes={processes}
                 addProcess={() => setModal('process')}
                 reloadProcesses={() => refresh()}
@@ -706,16 +709,29 @@ export default function App() {
                         <span>
                           {sources.filter((s) => s.process_id === p.id).length} arquivos importados
                         </span>
-                        <button
-                          className="text-btn"
-                          onClick={() => {
-                            setProcessFilter(p.id);
-                            setOffset(0);
-                            setView('documents');
-                          }}
-                        >
-                          Ver documentos <ArrowRight size={15} />
-                        </button>
+                        <div className="process-card-actions">
+                          {p.installation.trim().toLowerCase() === 'anatel' && (
+                            <button
+                              className="text-btn"
+                              onClick={() => {
+                                setSeiProcess(p.id);
+                                setView('sei');
+                              }}
+                            >
+                              Ver textos <ArrowRight size={15} />
+                            </button>
+                          )}
+                          <button
+                            className="text-btn"
+                            onClick={() => {
+                              setProcessFilter(p.id);
+                              setOffset(0);
+                              setView('documents');
+                            }}
+                          >
+                            Ver PDFs <ArrowRight size={15} />
+                          </button>
+                        </div>
                       </footer>
                     </article>
                   ))
