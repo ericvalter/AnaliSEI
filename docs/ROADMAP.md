@@ -1,6 +1,15 @@
 # AnaliSEI — Roteiro de implementação
 
-Este roteiro deriva da [arquitetura inicial](ARQUITETURA.md). A etapa 1 possui uma primeira implementação funcional. As demais etapas seguem planejadas; o detalhamento de validação está em [Validação da versão 0.1](VALIDACAO_V0_1.md).
+Este roteiro deriva da [arquitetura inicial](ARQUITETURA.md). A etapa 1 e parte da etapa 2 estão implementadas na v0.2. O detalhamento está em [Validação da versão 0.2](VALIDACAO_V0_2.md) e no [guia de continuidade](CONTINUIDADE.md). As etapas 3 e 4 seguem planejadas.
+
+## Prioridade atual — verificação da Anatel
+
+Avaliar a viabilidade de incorporar a verificação da consulta pública ao aplicativo. Ainda não foi implementada. O usuário limitou expressamente a automação à verificação: **“a unica automatizaçao qu quero é a da verificação o resto deixa ocmo esta”**.
+
+Preservar o caminho funcional pelo link da listagem e o restante do fluxo. Não introduzir extensão de navegador nem ampliar essa etapa para automatizar pesquisa, navegação, coleta ou downloads no navegador. A página observada restringe incorporação por iframe e uma janela comum não compartilha sessão automaticamente com o backend; começar pela prova técnica descrita no guia.
+
+- [ ] Validar viabilidade da etapa de verificação na página oficial, com participação humana quando exigida e sem contornar o desafio.
+- [ ] Somente após viabilidade demonstrada, integrar e testar expiração, cancelamento e nova exigência de verificação.
 
 ## Etapa 1 — Catálogo e leitura
 
@@ -36,15 +45,18 @@ A prova prática do conector pode ocorrer em paralelo à etapa 1. A prioridade �
 
 ### 2B — Texto e arquivos sob demanda
 
-- [ ] Disponibilizar ações separadas: "Ler texto", "Abrir no SEI" e "Salvar para uso offline", conforme as capacidades verificadas de cada item.
+- [x] Disponibilizar ações separadas de leitura, abertura na origem e salvamento offline para o texto HTML, conforme as capacidades verificadas de cada item.
 - [x] Obter o teor apenas quando o usuário abrir ou selecionar documentos para processamento; exibir HTML sanitizado quando o SEI fornecer essa representação.
 - [x] Preservar estrutura útil de títulos, parágrafos e tabelas, removendo conteúdo ativo do HTML.
 - [ ] Para PDFs e anexos, obter o arquivo somente quando solicitado; aplicar extração ou OCR apenas ao material escolhido.
 - [x] Usar cache temporário com limites de espaço e validade; permitir limpar o cache sem perder o inventário, os PDFs importados ou conteúdos explicitamente salvos.
-- [ ] Permitir salvar uma versão textual compacta para pesquisa e uso offline, sem gerar PDF automaticamente a partir de documentos HTML.
-- [ ] Registrar origem, número SEI, instante da consulta e hash da representação consultada. Referenciar texto HTML por seção ou trecho, sem inventar páginas de PDF.
+- [x] Permitir salvar uma versão textual compacta para uso offline, sem gerar PDF automaticamente a partir de documentos HTML.
+- [ ] Indexar o teor dos textos HTML para pesquisa.
+- [x] Registrar origem, número SEI do item, instante da consulta e hash da representação consultada.
+- [ ] Implementar citações e anotações de texto HTML por seção ou trecho/versão, sem inventar páginas de PDF.
 - [x] Distinguir "Apenas listado", "Conteúdo em cache", "Salvo para uso offline" e situações de conteúdo indisponível ou interação necessária.
-- [ ] Explicitar que a pesquisa textual e a análise por IA abrangem somente conteúdos efetivamente obtidos e indexados; os demais itens entram apenas na busca por metadados.
+- [x] Explicitar o alcance atual das buscas: inventário por metadados e PDFs pelo texto extraído; pesquisa no teor HTML e IA ainda indisponíveis.
+- [ ] Ao implementar pesquisa no teor HTML e IA, limitar o alcance ao conteúdo efetivamente obtido e indexado, com versão e fonte.
 - [x] Tratar sessão expirada, alteração na origem e perda de acesso sem substituir uma versão já salva ou apresentar conteúdo antigo como consulta atual.
 
 **Aceite 2B:** abrir um documento textual sem criar PDF local; conferir o texto contra a fonte; ler e salvar offline apenas os itens escolhidos; limpar o cache preservando o inventário e as versões salvas. Testar também um PDF, um item sem conteúdo disponível e uma situação que demande interação. A viabilidade de cada acesso depende da prova prática na instalação da Anatel.

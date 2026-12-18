@@ -2,6 +2,12 @@
 
 Aplicativo web para reunir, organizar e analisar vários processos SEI em uma mesma área de trabalho.
 
+## Continuidade do desenvolvimento
+
+Agentes devem começar por [AGENTS.md](AGENTS.md) e pelo [guia de continuidade](docs/CONTINUIDADE.md), que registram o estado entregue, as decisões e seus motivos, os limites de validação e o escopo da próxima etapa.
+
+A implementação desta passagem está na branch `feature/catalogo-importacao-pdf`. Em 17/12/2026, a `main` ainda estava em uma etapa anterior. A prioridade seguinte é avaliar a integração **somente da verificação da Anatel**, preservando o restante do fluxo.
+
 ## Versão 0.2 — catálogo, inventário SEI e leitura sob demanda
 
 A primeira versão permite criar áreas de análise, cadastrar os processos de um trabalho e importar seus PDFs. A busca consulta documentos de todos os processos selecionados e abre a página física do original que sustenta o resultado.
@@ -196,6 +202,9 @@ No Compose, a API e os trabalhadores compartilham o mesmo código e o armazename
 
 ## Documentação
 
+- [Diretrizes para agentes](AGENTS.md)
+- [Continuidade e decisões do projeto](docs/CONTINUIDADE.md)
+- [Validação da versão 0.2](docs/VALIDACAO_V0_2.md)
 - [Arquitetura](docs/ARQUITETURA.md)
 - [Roteiro de implementação](docs/ROADMAP.md)
 - [Validação da versão 0.1](docs/VALIDACAO_V0_1.md)

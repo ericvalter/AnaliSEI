@@ -2,7 +2,7 @@
 
 Versão 0.1 — proposta para implementação, 17/12/2026.
 
-Este documento define o sistema; não representa uma aplicação implementada. A integração de coleta na instalação SEI da Anatel ainda exige uma prova prática com processos públicos.
+Este documento preserva a proposta arquitetural inicial; nem todos os seus componentes estão implementados. A v0.2 já entrega catálogo PDF, inventário Anatel e leitura textual sob demanda, com prova prática do conector. Para o estado efetivo, decisões posteriores, limites de validação e prioridade atual, leia [Continuidade](CONTINUIDADE.md), [Roadmap](ROADMAP.md) e [Validação v0.2](VALIDACAO_V0_2.md). A integração da verificação da Anatel continua pendente.
 
 ## 1. Objetivo e premissas
 
