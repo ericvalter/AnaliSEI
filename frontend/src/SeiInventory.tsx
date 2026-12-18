@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   CircleAlert,
+  Download,
   ExternalLink,
   LoaderCircle,
   RefreshCw,
@@ -45,6 +46,59 @@ export const processNumbers = (value: string) => {
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
 const dateTime = (value: number) => new Date(value * 1000).toLocaleString('pt-BR');
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c,
+  );
+
+// Saves the text already obtained (sanitized HTML) as a standalone file, with the
+// reference of the query. Nothing is requested from SEI here.
+export function downloadText(item: SeiItem, content: SeiText) {
+  const title = item.title || 'Documento SEI';
+  const reference = [
+    `SEI nº ${item.number}`,
+    `Processo ${item.process_number}`,
+    `Consultado em ${dateTime(content.fetched_at)}`,
+    `SHA-256 ${content.sha256}`,
+  ];
+  const page = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(`SEI ${item.number} – ${title}`)}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;line-height:1.5}table{border-collapse:collapse}td,th{border:1px solid #999;padding:.25rem .5rem}header{border-bottom:1px solid #ccc;margin-bottom:1.5rem;color:#444;font-size:.9rem}</style>
+</head>
+<body>
+<header>
+<h1>${escapeHtml(title)}</h1>
+<p>${reference.map(escapeHtml).join('<br>')}</p>
+<p>Representação textual para leitura obtida pelo AnaliSEI. Não substitui o original assinado${
+    content.source_url
+      ? `: <a href="${escapeHtml(content.source_url)}">${escapeHtml(content.source_url)}</a>`
+      : ''
+  }.</p>
+</header>
+<main>
+${content.html}
+</main>
+</body>
+</html>
+`;
+  const name = `SEI ${item.number} - ${title}`
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+  const url = URL.createObjectURL(new Blob([page], { type: 'text/html;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${name}.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 const statuses: Record<string, string> = {
   queued: 'Aguardando',
   running: 'Consultando',
@@ -61,8 +115,10 @@ export function SeiInventory({
   addProcess,
   reloadProcesses,
   openPdf,
+  initialProcessId = '',
 }: {
   base: string;
+  initialProcessId?: string;
   processes: Process[];
   addProcess: () => void;
   reloadProcesses: () => Promise<void>;
@@ -71,7 +127,7 @@ export function SeiInventory({
   const [items, setItems] = useState<SeiItem[]>([]);
   const [collections, setCollections] = useState<SeiCollection[]>([]);
   const [total, setTotal] = useState(0);
-  const [processId, setProcessId] = useState('');
+  const [processId, setProcessId] = useState(initialProcessId);
   const [sourceUrl, setSourceUrl] = useState('');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -81,6 +137,7 @@ export function SeiInventory({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reader, setReader] = useState<{ item: SeiItem; version?: string } | null>(null);
+  const [downloading, setDownloading] = useState('');
   const sequence = useRef(0);
   const [batchNumbers, setBatchNumbers] = useState('');
   const [batchQuery, setBatchQuery] = useState('');
@@ -126,6 +183,26 @@ export function SeiInventory({
     }, 280);
     return () => window.clearTimeout(timer);
   }, [q]);
+  async function download(item: SeiItem) {
+    setDownloading(item.id);
+    setError('');
+    const prefix = `${base}/sei-items/${item.id}`;
+    try {
+      const content = item.saved_versions.length
+        ? await api<SeiText>(`${prefix}/contents/${item.saved_versions[0].id}`)
+        : await api<SeiText>(`${prefix}/read`, { method: 'POST' });
+      downloadText(item, content);
+      await refresh();
+    } catch (e) {
+      setError(
+        item.url
+          ? `${errorText(e)} Se for um arquivo (PDF ou anexo), use “Abrir no SEI” para baixá-lo na página oficial.`
+          : errorText(e),
+      );
+    } finally {
+      setDownloading('');
+    }
+  }
   const pending = collections.some((c) => ['queued', 'running'].includes(c.status));
   useEffect(() => {
     if (!pending) return;
@@ -609,6 +686,22 @@ export function SeiInventory({
                               Abrir texto salvo
                             </button>
                           )}
+                          {item.kind === 'document' &&
+                            ((item.access === 'linked' && Boolean(item.present)) ||
+                              item.saved_versions.length > 0) && (
+                              <button
+                                className="text-btn"
+                                disabled={downloading === item.id}
+                                onClick={() => download(item)}
+                              >
+                                {downloading === item.id ? (
+                                  <LoaderCircle className="spin" size={15} />
+                                ) : (
+                                  <Download size={15} />
+                                )}
+                                Baixar
+                              </button>
+                            )}
                           {item.url && (
                             <a href={item.url} target="_blank" rel="noopener noreferrer">
                               <ExternalLink size={14} />
@@ -774,6 +867,12 @@ function TextReader({
             <ExternalLink size={15} />
             Abrir original no SEI
           </a>
+        )}
+        {content && (
+          <button className="secondary" onClick={() => downloadText(item, content)}>
+            <Download size={16} />
+            Baixar
+          </button>
         )}
         {content && (
           <button className="secondary" onClick={keep} disabled={busy || content.saved}>
