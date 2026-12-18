@@ -695,21 +695,26 @@ export default function App() {
               </>
             )}
             {view === 'processes' && (
-              <section className="process-grid">
+              <section className="process-list">
                 {processes.length ? (
-                  processes.map((p) => (
-                    <article className="process-card" key={p.id}>
-                      <span className="file-icon">
-                        <FolderOpen size={23} />
-                      </span>
-                      <span className="eyebrow">{p.installation}</span>
-                      <h3>{p.number}</h3>
-                      <p>{p.subject || 'Objeto ainda não informado.'}</p>
-                      <footer>
-                        <span>
-                          {sources.filter((s) => s.process_id === p.id).length} arquivos importados
+                  processes.map((p) => {
+                    const files = sources.filter((s) => s.process_id === p.id).length;
+                    return (
+                      <article className="process-row" key={p.id}>
+                        <strong className="process-row-number">{p.number}</strong>
+                        <span className="process-row-installation">{p.installation}</span>
+                        <span
+                          className={
+                            p.subject ? 'process-row-subject' : 'process-row-subject muted'
+                          }
+                          title={p.subject || undefined}
+                        >
+                          {p.subject || 'Objeto não informado'}
                         </span>
-                        <div className="process-card-actions">
+                        <span className="process-row-files">
+                          {files} {files === 1 ? 'PDF' : 'PDFs'}
+                        </span>
+                        <div className="process-row-actions">
                           {p.installation.trim().toLowerCase() === 'anatel' && (
                             <button
                               className="text-btn"
@@ -718,7 +723,7 @@ export default function App() {
                                 setView('sei');
                               }}
                             >
-                              Ver textos <ArrowRight size={15} />
+                              Ver textos <ArrowRight size={13} />
                             </button>
                           )}
                           <button
@@ -729,12 +734,12 @@ export default function App() {
                               setView('documents');
                             }}
                           >
-                            Ver PDFs <ArrowRight size={15} />
+                            Ver PDFs <ArrowRight size={13} />
                           </button>
                         </div>
-                      </footer>
-                    </article>
-                  ))
+                      </article>
+                    );
+                  })
                 ) : (
                   <Empty
                     icon={<FolderOpen size={28} />}
