@@ -180,6 +180,39 @@ def check_interaction(root):
         raise SeiError("interaction_required", "A sessão do SEI expirou ou exige verificação.")
 
 
+DATE_TIME = re.compile(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}):(\d{2}))?")
+
+
+def parse_activities(root):
+    """Andamentos da tabela tblHistorico, na ordem da página; None quando a origem não os exibe."""
+    table = root.first("table", id="tblHistorico")
+    if table is None:
+        return None
+    activities = []
+    for row in table.all("tr"):
+        cells = [c for c in row.children if isinstance(c, Node) and c.tag == "td"]
+        if len(cells) < 3:
+            continue
+        match = DATE_TIME.search(cells[0].text())
+        if not match:
+            continue
+        day, month, year, hour, minute = match.groups()
+        anchor = cells[1].first("a")
+        unit = (anchor.text() if anchor else cells[1].text()).strip()
+        if not unit:
+            continue
+        activities.append(
+            {
+                "at": f"{year}-{month}-{day}T{hour or '00'}:{minute or '00'}",
+                "unit": unit[:120],
+                "unit_name": ((anchor.attrs.get("title") or "") if anchor else "").strip()[:300],
+                "description": " ".join(cells[2].text().split())[:2000],
+                "open": "andamentoAberto" in row.attrs.get("class", "").split(),
+            }
+        )
+    return activities
+
+
 def parse_inventory(markup, number, source_url):
     root = Tree(markup).root
     table = root.first("table", id="tblDocumentos")
@@ -245,6 +278,7 @@ def parse_inventory(markup, number, source_url):
         "complete": complete,
         "expected": expected,
         "skipped": skipped,
+        "activities": parse_activities(root),
     }
 
 

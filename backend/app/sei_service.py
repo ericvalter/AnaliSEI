@@ -121,6 +121,7 @@ def collect_inventory(collection_id):
                     if key not in seen:
                         row.present, row.change, row.collection_id = 0, "missing", collection.id
             collection.snapshot = pack(inventory["items"])
+            collection.activities = pack(inventory.get("activities"))
             collection.source_url = inventory["source_url"]
             collection.item_count, collection.new_count, collection.changed_count = (
                 len(seen),

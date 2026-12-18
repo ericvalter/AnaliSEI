@@ -41,6 +41,7 @@ import {
 } from './api';
 import { PdfReader } from './PdfReader';
 import { SeiInventory } from './SeiInventory';
+import { TramitacaoDialog } from './Tramitacao';
 
 type View = 'documents' | 'processes' | 'coverage' | 'sei';
 type ModalName = 'analysis' | 'process' | 'import' | null;
@@ -119,6 +120,7 @@ export default function App() {
   const [total, setTotal] = useState(0);
   const [view, setView] = useState<View>('documents');
   const [seiProcess, setSeiProcess] = useState('');
+  const [tramitacao, setTramitacao] = useState('');
   const [modal, setModal] = useState<ModalName>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -726,6 +728,11 @@ export default function App() {
                               Ver textos <ArrowRight size={13} />
                             </button>
                           )}
+                          {p.installation.trim().toLowerCase() === 'anatel' && (
+                            <button className="text-btn" onClick={() => setTramitacao(p.id)}>
+                              Tramitação <ArrowRight size={13} />
+                            </button>
+                          )}
                           <button
                             className="text-btn"
                             onClick={() => {
@@ -838,6 +845,9 @@ export default function App() {
         )}
       </main>
 
+      {tramitacao && (
+        <TramitacaoDialog base={base} processId={tramitacao} close={() => setTramitacao('')} />
+      )}
       {modal === 'analysis' && (
         <AnalysisModal
           close={() => setModal(null)}

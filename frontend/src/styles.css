@@ -1945,3 +1945,154 @@ dd {
     max-width: 100%;
   }
 }
+
+/* Tramitação do processo */
+.tramitacao-dialog {
+  width: min(1100px, 96vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.tramitacao-body {
+  padding: 18px 28px 24px;
+}
+.tramitacao-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tramitacao-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.tramitacao-tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tramitacao-tabs button.active {
+  color: var(--green);
+  border-bottom-color: var(--green);
+  font-weight: 600;
+}
+.tramitacao-scroll {
+  overflow-x: auto;
+}
+.tramitacao-table td {
+  font-size: 12px;
+  vertical-align: top;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.tramitacao-table th {
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+.tramitacao-unit-name {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 260px;
+}
+.tramitacao-bar-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+  white-space: nowrap;
+}
+.tramitacao-bar {
+  display: inline-block;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--green);
+  flex: none;
+}
+.tramitacao-open {
+  font-weight: 600;
+  color: #9a5d00;
+}
+.tramitacao-note,
+.tramitacao-legend {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 12px 0 0;
+}
+.tramitacao-empty {
+  font-size: 13px;
+  color: var(--muted);
+}
+.tramitacao-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.tramitacao-activities td:nth-child(1),
+.tramitacao-activities td:nth-child(2) {
+  width: 1%;
+  white-space: nowrap;
+}
+.tramitacao-map .flow path {
+  stroke: #8aa27a;
+}
+.tramitacao-map .flow.back path {
+  stroke: #b06c4e;
+}
+.tramitacao-map .flow:hover path {
+  stroke: var(--green);
+}
+.tramitacao-map .flow-label {
+  font-size: 11px;
+  fill: #243c38;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+.tramitacao-map .node-label {
+  font-size: 12px;
+  font-weight: 700;
+  fill: #153f39;
+}
+.tramitacao-map .node-sub {
+  font-size: 10px;
+  fill: #153f39;
+}
+.tramitacao-map .light {
+  fill: #fff;
+}
+.tramitacao-timeline .tick {
+  stroke: #eef1ec;
+}
+.tramitacao-timeline .tick-label {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.tramitacao-timeline .lane {
+  stroke: #e4e9e3;
+}
+.tramitacao-timeline .lane-label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #243c38;
+}
+.tramitacao-timeline .passage {
+  fill: #8aa27a;
+}
+.tramitacao-timeline .passage.open {
+  fill: #f3e2c2;
+  stroke: #c27c0e;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.tramitacao-timeline .activity-dot {
+  fill: #153f39;
+}

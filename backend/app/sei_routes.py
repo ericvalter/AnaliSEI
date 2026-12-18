@@ -21,6 +21,7 @@ from .models import (
 )
 from .sei_connector import SEARCH_URL, SeiError, norm, result_links, safe_url
 from .sei_service import content_view, read_item, unpack
+from .tramitacao import summarize
 
 router = APIRouter(prefix="/api/v1/analyses/{analysis_id}")
 DB = Depends(get_db)
@@ -212,6 +213,41 @@ def get_collection(analysis_id: str, collection_id: str, db: Session = DB):
     if row is None or row.analysis_id != analysis_id:
         raise HTTPException(404, "Consulta não encontrada nesta análise.")
     return {**collection_view(db, row), "snapshot": unpack(row.snapshot) if row.snapshot else []}
+
+
+@router.get("/processes/{process_id}/tramitacao")
+def get_tramitacao(analysis_id: str, process_id: str, db: Session = DB):
+    require_analysis(db, analysis_id)
+    process = db.get(Process, process_id)
+    if process is None:
+        raise HTTPException(404, "Processo não encontrado.")
+    row = db.scalar(
+        select(SeiCollection)
+        .where(
+            SeiCollection.analysis_id == analysis_id,
+            SeiCollection.process_id == process_id,
+            SeiCollection.status.in_(["completed", "partial"]),
+        )
+        .order_by(SeiCollection.updated_at.desc())
+    )
+    base = {"process_id": process_id, "process_number": process.number}
+    if row is None:
+        return base | {
+            "status": "not_collected",
+            "message": "Consulte o processo no SEI para ler os andamentos.",
+        }
+    if row.activities is None:
+        return base | {
+            "status": "not_collected",
+            "message": "Esta consulta é anterior à leitura de andamentos. Atualize o processo no SEI.",
+        }
+    activities = unpack(row.activities)
+    if activities is None:
+        return base | {
+            "status": "unavailable",
+            "message": "A listagem pública deste processo não exibe a lista de andamentos.",
+        }
+    return base | {"status": "ok", "collected_at": row.updated_at, **summarize(activities)}
 
 
 @router.get("/sei-items")

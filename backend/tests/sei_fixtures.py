@@ -17,7 +17,7 @@ SEARCH_FORM = """<html><body><form id="seiSearch" action="md_pesq_processo_pesqu
 </body></html>"""
 
 
-def listing(entries=None, number=NUMBER, expected=None):
+def listing(entries=None, number=NUMBER, expected=None, history=None):
     entries = (
         entries
         if entries is not None
@@ -41,7 +41,24 @@ def listing(entries=None, number=NUMBER, expected=None):
     return f"""<html><body><table id="tblCabecalho"><tr><td>Processo:</td><td>{number}</td></tr></table>
 <table id="tblDocumentos"><caption>Lista de Protocolos ({count} registros):</caption>
 <tr><th></th><th>Processo / Documento</th><th>Tipo</th><th>Data</th><th>Data de Inclusão</th><th>Unidade</th></tr>{"".join(rows)}</table>
+{history_table(history)}
 <div class="cf-turnstile">Verificação exclusiva da geração de PDF</div></body></html>"""
+
+
+def history_table(history):
+    """Tabela tblHistorico como no mod-sei-pesquisa: (data/hora, sigla, nome, descrição, aberto)."""
+    if history is None:
+        return ""
+    rows = "".join(
+        f'<tr class="{"andamentoAberto" if opened else "andamentoConcluido"}" data-atividade="{i}">'
+        f'<td align="center">{html.escape(at)}</td>'
+        f'<td align="center"><a alt="{html.escape(name, quote=True)}" title="{html.escape(name, quote=True)}" class="ancoraSigla">{html.escape(unit)}</a></td>'
+        f'<td>{html.escape(text)}<span style="line-height:.5em"><br /></span></td></tr>'
+        for i, (at, unit, name, text, opened) in enumerate(history)
+    )
+    return f"""<table id="tblHistorico" class="infraTable" summary="Histórico de Andamentos">
+<caption class="infraCaption">Lista de Andamentos ({len(history)} registros):</caption>
+<tr><th class="infraTh">Data/Hora</th><th class="infraTh">Unidade</th><th class="infraTh">Descrição</th></tr>{rows}</table><br />"""
 
 
 def document(number="12345678", content="Pesquisa de preços de conectividade escolar."):
