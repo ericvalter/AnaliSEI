@@ -170,6 +170,10 @@ A pedido do usuário ("guarde os processos para consulta offline para não ter q
 - Mudança de comportamento: uma versão salva agora responde a "Ler texto" sem nova requisição mesmo depois do prazo do cache. Ela só é relida quando a atualização da listagem marca o item como alterado (`expires_at = 0`), e então a nova versão é obtida sem apagar a antiga.
 - Testes: dois testes backend novos e etapa no `browser_sei.py` (respostas sintéticas). Não testado na Anatel real; a validade dos links assinados durante um lote longo não foi medida.
 
+### Textos baixados automaticamente (18/12/2026)
+
+O usuário relatou que o botão não estava baixando os textos (causa não reproduzida aqui: sem acesso à Anatel) e pediu: "Baixe todos os textos assim que o processo entrar no AnaliSEI ou quando for atualizado, informe o tamanho do espaço em HD". Agora `collect_inventory` grava a listagem e, no mesmo trabalho, chama `keep_process_texts`: lê cada documento textual sem versão salva atual (pausa `SEI_TEXT_PAUSE`, padrão 0,3 s; lease renovado a cada documento), mantém a consulta em "Consultando" com "Baixando textos SEI: X de Y" e termina com "Textos guardados offline: N de M (T no disco)", arquivos pulados, falhas e interrupção por recusa da origem. Falha nos textos não apaga nem invalida o inventário. `GET /sei-offline` informa `bytes`, `estimated_bytes` (média dos salvos × total) e `analysis_bytes`; o tamanho é o dos textos comprimidos no banco. O botão virou "Baixar textos que faltam" e só aparece quando falta algum. No modo local (um só processo de fundo), PDFs importados esperam os textos terminarem. Os testes de backend desligam o download automático (`conftest`), exceto os dois testes dedicados.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.

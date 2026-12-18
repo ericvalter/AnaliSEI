@@ -20,10 +20,10 @@ Este repositório integra o projeto de leitura do SEI. O objetivo é reunir e an
 
 ## Decisões de produto que devem ser preservadas
 
-- **Inventariar antes de obter conteúdos.** Consultar um processo lista metadados; não baixa todos os documentos.
+- **Inventariar antes de obter conteúdos.** A consulta grava primeiro a listagem. Depois, a pedido do usuário (18/12/2026), o mesmo trabalho lê e guarda offline todos os textos SEI legíveis que ainda não têm versão salva atual (um por vez, com pausa; `SEI_AUTO_TEXTS=0` desliga). PDFs e anexos não são baixados.
 - Obter texto/HTML somente sob demanda, com HTML sanitizado, tabelas, origem, data e hash. Não gerar PDF de texto HTML automaticamente.
 - PDFs e anexos não textuais continuam sendo obtidos pelo usuário e importados explicitamente. A aquisição seletiva pelo conector é pendente.
-- Cache textual comprimido e limitado; salvar offline é escolha explícita. Limpar cache preserva inventário, PDFs e versões salvas.
+- Cache textual comprimido e limitado; textos obtidos pela consulta automática ficam salvos sem prazo e só são relidos quando a listagem acusa mudança. Limpar cache preserva inventário, PDFs e versões salvas.
 - Cobertura descreve o material efetivamente recebido/lido. Nunca presumir a íntegra do processo.
 - Itens restritos, consulta parcial, falha e necessidade de interação devem ficar explícitos; falha de atualização não apaga o inventário anterior.
 - Processos relacionados são referências no inventário; não adicionar automaticamente à análise.

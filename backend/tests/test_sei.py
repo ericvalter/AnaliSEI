@@ -477,3 +477,40 @@ def test_offline_skips_external_files(client, remote):
         "message": result["message"],
     }
     assert client.get(base + f"/sei-offline?process_id={pid}").json()["saved"] == 0
+
+
+def test_query_keeps_every_text_offline_and_reports_disk_use(client, remote, monkeypatch):
+    monkeypatch.setattr(config, "SEI_AUTO_TEXTS", True)
+    base = area(client)
+    pid = process(client, base)
+    first = collect(client, base, pid)
+    state = client.get(base + f"/sei-collections/{first}").json()
+    assert state["status"] == "completed"
+    assert "Textos guardados offline: 1 de 1" in state["message"]
+    assert "KB no disco" in state["message"]
+    status = client.get(base + f"/sei-offline?process_id={pid}").json()
+    assert status["saved"] == status["readable"] == 1 and status["pending"] == []
+    assert 0 < status["bytes"] == status["estimated_bytes"] == status["analysis_bytes"]
+    # A new query of an unchanged listing does not read the saved text again.
+    reads = sum("documento_consulta" in r.url.path for r in remote.calls)
+    collect(client, base, pid, source_url="")
+    assert sum("documento_consulta" in r.url.path for r in remote.calls) == reads
+    # A changed document is read again; the previous saved version is kept.
+    remote.listing = listing(entries=[("12345678", "Informe 5 atualizado", DOC_URL, "")])
+    remote.document = document(content="Texto alterado na origem.")
+    collect(client, base, pid)
+    assert sum("documento_consulta" in r.url.path for r in remote.calls) == reads + 1
+    item = client.get(base + "/sei-items").json()["items"][0]
+    assert len(item["saved_versions"]) == 2
+
+
+def test_query_skips_files_and_keeps_inventory_when_texts_fail(client, remote, monkeypatch):
+    monkeypatch.setattr(config, "SEI_AUTO_TEXTS", True)
+    base = area(client)
+    pid = process(client, base)
+    remote.binary = True
+    first = collect(client, base, pid)
+    state = client.get(base + f"/sei-collections/{first}").json()
+    assert state["status"] == "completed"
+    assert "1 arquivo (PDF ou anexo) fica no SEI" in state["message"]
+    assert client.get(base + "/sei-items").json()["total"] == 3
