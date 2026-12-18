@@ -2041,33 +2041,187 @@ dd {
   width: 1%;
   white-space: nowrap;
 }
-.tramitacao-map .flow path {
-  stroke: #8aa27a;
+.map-modes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
-.tramitacao-map .flow.back path {
-  stroke: #b06c4e;
+.map-modes button {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 12px;
+  color: #243c38;
+  cursor: pointer;
 }
-.tramitacao-map .flow:hover path {
-  stroke: var(--green);
+.map-modes button.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
 }
-.tramitacao-map .flow-label {
+.map-stats {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.map-caption {
+  margin: 8px 0 14px;
+}
+.route {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 160px);
+  row-gap: 22px;
+}
+.route-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 12px;
+  gap: 3px;
+}
+.route-line {
+  position: absolute;
+  top: 40px;
+  left: calc(50% + 18px);
+  width: calc(100% - 36px);
+  height: 6px;
+  border-radius: 3px;
+  background: #c9d1cb;
+}
+.route-badge {
+  height: 18px;
   font-size: 11px;
-  fill: #243c38;
-  paint-order: stroke;
-  stroke: #fff;
-  stroke-width: 3px;
+  font-weight: 700;
+  color: #b06c4e;
 }
-.tramitacao-map .node-label {
+.route-dot {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.route-dot.open {
+  background: #fff;
+  border: 3px dashed;
+}
+.route-stop strong {
+  font-size: 14px;
+}
+.route-name {
+  font-size: 10px;
+  color: var(--muted);
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.route-days {
+  margin-top: 3px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #eef1ec;
+  font-weight: 600;
+}
+.route-days.long {
+  background: #fde8d4;
+  color: #9a4a10;
+}
+.route-now {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9a5d00;
+}
+.route-origin {
+  font-size: 10px;
+  color: var(--muted);
+}
+.network {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  overflow-x: auto;
+}
+.network svg {
+  flex: none;
+}
+.network-unit {
+  font-size: 13px;
+  font-weight: 700;
+  fill: #243c38;
+}
+.network-sub {
+  font-size: 10px;
+  fill: #243c38;
+}
+.network-now {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #9a5d00;
+}
+.network-step {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #fff;
+}
+.network-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  max-height: 480px;
+  overflow-y: auto;
+  min-width: 210px;
+}
+.network-list li {
+  padding: 3px 0;
+}
+.network-list li span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #243c38;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+.network-list li.back {
+  color: #b06c4e;
+}
+.network-list em {
+  font-style: normal;
+  color: var(--muted);
+}
+.lane-unit {
+  font-size: 13px;
+  font-weight: 700;
+  fill: #243c38;
+}
+.lane-name {
+  font-size: 9px;
+  fill: var(--muted);
+}
+.lane-date {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.lane-days {
   font-size: 12px;
   font-weight: 700;
-  fill: #153f39;
-}
-.tramitacao-map .node-sub {
-  font-size: 10px;
-  fill: #153f39;
-}
-.tramitacao-map .light {
-  fill: #fff;
 }
 .tramitacao-timeline .tick {
   stroke: #eef1ec;
