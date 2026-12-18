@@ -161,6 +161,15 @@ Pedido do usuário: um módulo de pesquisa textual nos textos disponíveis.
 - **Contrato:** `GET /api/v1/analyses/{analysis_id}/text-search?q=&process_id=&origin=all|pdf|sei&variations=true&offset=&limit=`. Pesquisa em Python sobre o texto (pré-filtro no banco para PDFs); até 500 documentos por pesquisa. Sem medição de desempenho com acervo grande.
 - **Testes:** `backend/tests/test_text_search.py` (normalização, radical, sintaxe, PDF com páginas e marcações, texto SEI em cache/vencido/salvo, cobertura) e etapa em `browser_sei.py` (pesquisa no texto salvo com a origem fora do ar, abrir com destaque, exclusão). Dados sintéticos; não testado com processos reais.
 
+### Guardar processo offline (18/12/2026)
+
+A pedido do usuário ("guarde os processos para consulta offline para não ter que consultar toda hora"), o Inventário SEI ganhou o botão **Guardar processo offline** (ou **Guardar processos offline** com "Todos os processos" selecionado). Escolha do usuário: só o botão; abrir um texto continua não salvando automaticamente.
+
+- `GET /sei-offline?process_id=` conta os documentos textuais presentes e com link (`access=linked`) e lista os ainda sem versão salva atual. `POST /sei-items/{id}/offline` lê pelo mesmo caminho de "Ler texto" (reaproveita cache) e marca a versão como salva. Arquivo externo/indisponível volta `saved: false` e o lote segue; recusa da origem (`interaction_required`) interrompe com 409.
+- O frontend percorre a lista um documento por vez, com pausa de 300 ms, progresso "Guardando X de Y… Parar" e resumo. Repetir continua de onde parou. PDFs e anexos continuam sendo baixados pelo usuário no SEI.
+- Mudança de comportamento: uma versão salva agora responde a "Ler texto" sem nova requisição mesmo depois do prazo do cache. Ela só é relida quando a atualização da listagem marca o item como alterado (`expires_at = 0`), e então a nova versão é obtida sem apagar a antiga.
+- Testes: dois testes backend novos e etapa no `browser_sei.py` (respostas sintéticas). Não testado na Anatel real; a validade dos links assinados durante um lote longo não foi medida.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.

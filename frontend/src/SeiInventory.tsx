@@ -4,6 +4,7 @@ import {
   BookOpen,
   CircleAlert,
   Download,
+  HardDriveDownload,
   ExternalLink,
   LoaderCircle,
   RefreshCw,
@@ -99,6 +100,11 @@ ${content.html}
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+type OfflineStatus = {
+  readable: number;
+  saved: number;
+  pending: { id: string; number: string; process_id: string }[];
+};
 export type ReaderItem = Pick<SeiItem, 'id' | 'number' | 'title' | 'process_number' | 'url'>;
 
 // Marks the given words inside the rendered text and returns the first mark.
@@ -178,6 +184,9 @@ export function SeiInventory({
   const [reader, setReader] = useState<{ item: SeiItem; version?: string } | null>(null);
   const [downloading, setDownloading] = useState('');
   const sequence = useRef(0);
+  const [offline, setOffline] = useState<OfflineStatus | null>(null);
+  const [keeping, setKeeping] = useState<{ done: number; total: number } | null>(null);
+  const stopKeeping = useRef(false);
   const [batchNumbers, setBatchNumbers] = useState('');
   const [batchQuery, setBatchQuery] = useState('');
   const urlInput = useRef<HTMLInputElement>(null);
@@ -199,11 +208,13 @@ export function SeiInventory({
       offset: String(offset),
       limit: '30',
     });
-    const [result, history] = await Promise.all([
+    const [result, history, status] = await Promise.all([
       api<{ items: SeiItem[]; total: number }>(`${base}/sei-items?${params}`),
       api<SeiCollection[]>(`${base}/sei-collections`),
+      api<OfflineStatus>(`${base}/sei-offline?${new URLSearchParams({ process_id: processId })}`),
     ]);
     if (current !== sequence.current) return;
+    setOffline(status);
     setItems(result.items);
     setTotal(result.total);
     setCollections(history);
@@ -377,6 +388,59 @@ export function SeiInventory({
     }
   }
 
+  async function keepOffline() {
+    // Reads, one at a time, the texts of the listing that are not saved yet and keeps them
+    // without expiration. Uses the same document links as "Abrir"; PDFs and attachments stay
+    // with the user.
+    setError('');
+    setNotice('');
+    stopKeeping.current = false;
+    let saved = 0;
+    let skipped = 0;
+    try {
+      const status = await api<OfflineStatus>(
+        `${base}/sei-offline?${new URLSearchParams({ process_id: processId })}`,
+      );
+      const total = status.pending.length;
+      if (!total) {
+        setNotice(
+          status.readable
+            ? 'Todos os textos já estão guardados para consulta offline.'
+            : 'Não há textos SEI legíveis nesta listagem. Consulte o SEI primeiro.',
+        );
+        return;
+      }
+      setKeeping({ done: 0, total });
+      for (const [index, entry] of status.pending.entries()) {
+        if (stopKeeping.current) break;
+        const result = await api<{ saved: boolean }>(`${base}/sei-items/${entry.id}/offline`, {
+          method: 'POST',
+        });
+        if (result.saved) saved++;
+        else skipped++;
+        setKeeping({ done: index + 1, total });
+        // A short pause between documents keeps the load on the public service low.
+        await new Promise((resolve) => window.setTimeout(resolve, 300));
+      }
+      const parts = [
+        `${saved} ${saved === 1 ? 'texto guardado' : 'textos guardados'} para consulta offline.`,
+      ];
+      if (skipped)
+        parts.push(
+          `${skipped} ${skipped === 1 ? 'item não é texto' : 'itens não são texto'} (PDF, anexo ou indisponível) e continua no SEI.`,
+        );
+      if (stopKeeping.current) parts.push('Interrompido por você; pode continuar depois.');
+      setNotice(parts.join(' '));
+    } catch (e) {
+      setError(
+        `${errorText(e)} ${saved} ${saved === 1 ? 'texto foi guardado' : 'textos foram guardados'}. Atualize o link da listagem e tente de novo para continuar de onde parou.`,
+      );
+    } finally {
+      setKeeping(null);
+      await refresh().catch(() => undefined);
+    }
+  }
+
   async function clearCache() {
     if (
       !window.confirm(
@@ -435,6 +499,22 @@ export function SeiInventory({
             {busy ? <LoaderCircle className="spin" size={17} /> : <RefreshCw size={17} />}Consultar
             SEI
           </button>
+          {keeping ? (
+            <button className="secondary" onClick={() => (stopKeeping.current = true)}>
+              <LoaderCircle className="spin" size={17} />
+              Guardando {keeping.done} de {keeping.total}… Parar
+            </button>
+          ) : (
+            <button
+              className="secondary"
+              disabled={busy || pending || !offline?.readable}
+              title="Lê todos os textos SEI da listagem e guarda sem prazo, para consultar sem acessar a Anatel de novo. PDFs e anexos continuam no SEI."
+              onClick={keepOffline}
+            >
+              <HardDriveDownload size={17} />
+              {processId ? 'Guardar processo offline' : 'Guardar processos offline'}
+            </button>
+          )}
           <a
             className="secondary sei-link"
             href={SEARCH_URL}
@@ -449,6 +529,15 @@ export function SeiInventory({
             Abrir pesquisa pública
           </a>
         </div>
+        {offline && offline.readable > 0 && (
+          <p className="sei-hint" role="status">
+            {offline.saved === offline.readable
+              ? offline.readable === 1
+                ? 'O texto SEI está guardado para consulta offline.'
+                : `Todos os ${offline.readable} textos SEI estão guardados para consulta offline.`
+              : `${offline.saved} de ${offline.readable} textos SEI guardados para consulta offline.`}
+          </p>
+        )}
         {!anatel.length && (
           <p className="sei-hint">
             Cadastre um processo da Anatel para consultar a listagem.{' '}

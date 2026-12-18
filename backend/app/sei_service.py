@@ -223,10 +223,18 @@ def read_item(db, item):
             "unavailable", "O teor deste item não está disponível para leitura pelo aplicativo."
         )
     clear_expired(db, item.analysis_id)
+    # Saved versions answer without a new request until the listing reports a change
+    # (collect_inventory then sets expires_at to 0).
     cached = db.scalar(
         select(SeiContent)
-        .where(SeiContent.item_id == item.id, SeiContent.expires_at > time.time())
-        .order_by(SeiContent.fetched_at.desc())
+        .where(
+            SeiContent.item_id == item.id,
+            or_(
+                SeiContent.expires_at > time.time(),
+                and_(SeiContent.saved == 1, SeiContent.expires_at > 0),
+            ),
+        )
+        .order_by(SeiContent.saved.desc(), SeiContent.fetched_at.desc())
     )
     if cached:
         result = content_view(cached)
@@ -289,3 +297,40 @@ def read_item(db, item):
             row.fetched_at, row.source_url = time.time(), result["source_url"]
     db.commit()
     return content_view(row)
+
+
+def offline_candidates(db, analysis_id, process_id=""):
+    """Present text documents of the listing that the app is able to read."""
+    conditions = [
+        SeiItem.analysis_id == analysis_id,
+        SeiItem.kind == "document",
+        SeiItem.present == 1,
+        SeiItem.access == "linked",
+        SeiItem.url != "",
+    ]
+    if process_id:
+        conditions.append(SeiItem.process_id == process_id)
+    items = list(db.scalars(select(SeiItem).where(*conditions).order_by(SeiItem.number)))
+    current = (
+        set(
+            db.scalars(
+                select(SeiContent.item_id).where(
+                    SeiContent.item_id.in_([i.id for i in items]),
+                    SeiContent.saved == 1,
+                    SeiContent.expires_at > 0,
+                )
+            )
+        )
+        if items
+        else set()
+    )
+    return items, current
+
+
+def keep_offline(db, item):
+    """Reads the text (reusing cache or saved copy) and keeps it without expiration."""
+    result = read_item(db, item)
+    row = db.scalar(select(SeiContent).where(SeiContent.id == result["id"]).with_for_update())
+    row.saved = 1
+    db.commit()
+    return {"item_id": item.id, "content_id": row.id, "saved": True}

@@ -169,6 +169,13 @@ def run():
                     assert page.get_by_role("button", name="Ler texto", exact=True).count() == 1
                     assert api(base + "/sources") == []
                     assert list((directory / "files/originals").iterdir()) == []
+                    page.get_by_text("0 de 1 textos SEI guardados", exact=False).wait_for()
+                    page.get_by_role("button", name="Guardar processo offline").click()
+                    page.get_by_text(
+                        "1 texto guardado para consulta offline", exact=False
+                    ).wait_for(timeout=15000)
+                    page.get_by_text("O texto SEI está guardado", exact=False).wait_for()
+                    page.screenshot(path=str(directory / "guardar-offline.png"))
                     page.get_by_role("button", name="Ler texto", exact=True).click()
                     dialog = page.get_by_role("dialog")
                     dialog.get_by_text(
@@ -176,7 +183,7 @@ def run():
                     ).wait_for()
                     assert dialog.locator(".sei-text-content table").count() == 1
                     assert not page.evaluate("Boolean(window.stolen)")
-                    dialog.get_by_role("button", name="Salvar texto offline", exact=True).click()
+                    # Already kept by "Guardar processo offline".
                     dialog.get_by_role("button", name="Texto salvo offline", exact=True).wait_for()
                     with page.expect_download() as saved:
                         dialog.get_by_role("button", name="Baixar", exact=True).click()

@@ -261,7 +261,8 @@ def test_new_text_versions_preserve_saved_evidence(client, remote):
     old = client.post(prefix + "/read").json()
     client.post(prefix + f"/contents/{old['id']}/keep")
     with Session() as db:
-        db.get(SeiContent, old["id"]).expires_at = time.time() - 1
+        # Marked by a refresh of the listing that reported a change in the item.
+        db.get(SeiContent, old["id"]).expires_at = 0
         db.commit()
     remote.document = document(content="Texto alterado na origem em outra consulta.")
     fresh = client.post(prefix + "/read").json()
@@ -442,3 +443,37 @@ def test_pasted_results_without_links_or_matches_are_explained(client, remote):
     assert unrelated.status_code == 422 and "Nenhum processo" in unrelated.json()["detail"]
     assert client.get(base + "/sei-collections").json() == []
     assert remote.calls == []
+
+
+def test_process_kept_offline_answers_without_new_requests(client, remote):
+    base, pid, item = imported_inventory(client, remote)
+    status = client.get(base + f"/sei-offline?process_id={pid}").json()
+    assert status["saved"] == 0 and status["readable"] == len(status["pending"]) >= 1
+    for entry in status["pending"]:
+        result = client.post(base + f"/sei-items/{entry['id']}/offline")
+        assert result.status_code == 200 and result.json()["saved"], result.text
+    status = client.get(base + f"/sei-offline?process_id={pid}").json()
+    assert status["pending"] == [] and status["saved"] == status["readable"]
+    with Session() as db:
+        for row in db.scalars(select(SeiContent)):
+            row.expires_at = time.time() - 1
+        db.commit()
+    calls = len(remote.calls)
+    remote.fail = True
+    assert client.delete(base + "/sei-cache").json()["removed"] == 0
+    assert client.post(base + f"/sei-items/{item['id']}/read").json()["saved"]
+    assert len(remote.calls) == calls
+    assert client.get(base + "/sei-items").json()["items"][0]["storage"] == "saved"
+
+
+def test_offline_skips_external_files(client, remote):
+    base, pid, item = imported_inventory(client, remote)
+    remote.binary = True
+    result = client.post(base + f"/sei-items/{item['id']}/offline").json()
+    assert result == {
+        "item_id": item["id"],
+        "saved": False,
+        "reason": "binary",
+        "message": result["message"],
+    }
+    assert client.get(base + f"/sei-offline?process_id={pid}").json()["saved"] == 0
