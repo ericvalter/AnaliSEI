@@ -54,7 +54,7 @@ const escapeHtml = (value: string) =>
 
 // Saves the text already obtained (sanitized HTML) as a standalone file, with the
 // reference of the query. Nothing is requested from SEI here.
-export function downloadText(item: SeiItem, content: SeiText) {
+export function downloadText(item: ReaderItem, content: SeiText) {
   const title = item.title || 'Documento SEI';
   const reference = [
     `SEI nº ${item.number}`,
@@ -99,6 +99,45 @@ ${content.html}
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+export type ReaderItem = Pick<SeiItem, 'id' | 'number' | 'title' | 'process_number' | 'url'>;
+
+// Marks the given words inside the rendered text and returns the first mark.
+function highlight(root: HTMLElement, words: string[]) {
+  const wanted = [...new Set(words.map((w) => w.trim()).filter(Boolean))].sort(
+    (a, b) => b.length - a.length,
+  );
+  if (!wanted.length) return null;
+  const escaped = wanted.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})(?![\\p{L}\\p{N}])`,
+    'giu',
+  );
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  let first: HTMLElement | null = null;
+  for (const node of nodes) {
+    const value = node.nodeValue || '';
+    pattern.lastIndex = 0;
+    if (!pattern.test(value)) continue;
+    pattern.lastIndex = 0;
+    const fragment = document.createDocumentFragment();
+    let last = 0;
+    for (const match of value.matchAll(pattern)) {
+      const index = match.index ?? 0;
+      fragment.append(value.slice(last, index));
+      const mark = document.createElement('mark');
+      mark.textContent = match[0];
+      fragment.append(mark);
+      first ??= mark;
+      last = index + match[0].length;
+    }
+    fragment.append(value.slice(last));
+    node.replaceWith(fragment);
+  }
+  return first;
+}
+
 const statuses: Record<string, string> = {
   queued: 'Aguardando',
   running: 'Consultando',
@@ -777,20 +816,26 @@ export function SeiInventory({
   );
 }
 
-function TextReader({
+export function TextReader({
   base,
   item,
   version,
   close,
   updated,
+  words = [],
+  backLabel = 'Voltar ao inventário',
 }: {
   base: string;
-  item: SeiItem;
+  item: ReaderItem;
   version?: string;
   close: () => void;
   updated: () => Promise<void>;
+  words?: string[];
+  backLabel?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState(0);
   const [content, setContent] = useState<SeiText | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -817,6 +862,12 @@ function TextReader({
       element?.close();
     };
   }, [base, item.id, version]);
+  useEffect(() => {
+    if (!content || !body.current || !words.length) return;
+    const first = highlight(body.current, words);
+    setFound(body.current.querySelectorAll('mark').length);
+    first?.scrollIntoView({ block: 'center' });
+  }, [content, words]);
   async function keep() {
     if (!content) return;
     setBusy(true);
@@ -860,8 +911,15 @@ function TextReader({
       <div className="sei-reader-tools">
         <button className="text-btn" onClick={close}>
           <ArrowLeft size={16} />
-          Voltar ao inventário
+          {backLabel}
         </button>
+        {words.length > 0 && content && (
+          <span className="reader-found">
+            {found
+              ? `${found} ${found === 1 ? 'ocorrência destacada' : 'ocorrências destacadas'}`
+              : 'Termos não destacados nesta visualização'}
+          </span>
+        )}
         {item.url && (
           <a href={item.url} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={15} />
@@ -894,7 +952,11 @@ function TextReader({
       )}
       {content && (
         <>
-          <div className="sei-text-content" dangerouslySetInnerHTML={{ __html: content.html }} />
+          <div
+            ref={body}
+            className="sei-text-content"
+            dangerouslySetInnerHTML={{ __html: content.html }}
+          />
           <details className="sei-reference">
             <summary>Referência da consulta</summary>
             <p>
