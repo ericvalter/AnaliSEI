@@ -128,6 +128,8 @@ class SeiCollection(Base):
     message: Mapped[str] = mapped_column(String(500), default="Consulta aguardando processamento.")
     source_url: Mapped[str] = mapped_column(Text, default="")
     snapshot: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Andamentos da listagem (JSON comprimido); "null" quando a origem não os exibiu.
+    activities: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     item_count: Mapped[int] = mapped_column(Integer, default=0)
     new_count: Mapped[int] = mapped_column(Integer, default=0)
     changed_count: Mapped[int] = mapped_column(Integer, default=0)

@@ -140,6 +140,16 @@ A pedido do usuário (após importar em lote, o cartão só tinha “Ver documen
 - PDFs/anexos não textuais continuam sendo baixados pelo usuário na página oficial (“Abrir no SEI”); o erro de leitura orienta isso. O conector não baixa binários.
 - Teste: `browser_sei.py` cobre download no leitor e na lista, e o filtro por **Ver textos**.
 
+### Tramitação do processo (18/12/2026)
+
+A pedido do usuário (ver quantas vezes o processo passou em cada unidade e o que aconteceu com ele):
+
+- **Origem:** a mesma página `md_pesq_processo_exibir.php` já lida pelo inventário traz a tabela `tblHistorico` (Data/Hora, Unidade = sigla com nome completo no `title`, Descrição; `tr.andamentoAberto` marca unidades com o processo aberto). É o histórico externo, do mais recente para o mais antigo, e só aparece quando a Anatel habilita a lista para processos públicos/restritos. Nenhuma requisição extra: `parse_activities` lê a tabela na mesma consulta.
+- **Armazenamento:** coluna `sei_collections.activities` (migração `9d3f1c7a5e21`), JSON comprimido. `NULL` = consulta anterior a esta versão (pedir atualização); `null` empacotado = a página não exibiu andamentos.
+- **Resumo** (`app/tramitacao.py`, `GET /analyses/{id}/processes/{pid}/tramitacao`): uma passagem começa no primeiro andamento da unidade enquanto ela não está com o processo e termina em “Conclusão … do processo na unidade”; sem conclusão, conta até agora, salvo se a página marcar a unidade como não aberta (aí termina no último andamento dela). Remessas vêm de “Processo remetido pela unidade X” (ou da unidade do andamento anterior). É estimativa; a tela diz isso.
+- **Tela:** botão **Tramitação** na linha do processo Anatel abre janela com Resumo por unidade (passagens, tempo total, maior permanência, primeiro/último andamento, aberto), Mapa (diagrama de arcos: remessas à frente por cima, retornos por baixo, espessura = número de remessas), Linha do tempo (faixa por unidade com barras das passagens e pontos dos andamentos) e lista de Andamentos filtrável.
+- **Não feito:** alertas automáticos (idas e voltas, gargalos, sobrestamento) ficaram de fora por escolha do usuário. Validado só com fixture sintética no formato do código do mod-sei-pesquisa; falta conferir com a página real da Anatel (texto exato das descrições e se a lista aparece).
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.
