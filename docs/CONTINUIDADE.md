@@ -41,7 +41,7 @@ O usuário confirmou funcionamento do aplicativo e do caminho que usa o link pú
 | Cache comprimido temporário + salvar offline explicitamente | Equilibrar espaço, consultas repetidas e preservação de versões escolhidas. Versões salvas não entram na cota temporária. |
 | Link público da listagem como alternativa funcional | A pesquisa por número exige verificação na instalação observada; o link obtido pelo usuário permite continuar sem tentar resolver o desafio automaticamente. |
 | Porta externa 8001, acesso em loopback | Já existe outro projeto usando 8000. A porta interna Docker continua 8000. |
-| Manter Docker e alternativa local existente | A instalação Windows finalmente funcionou. O usuário questionou lentidão, mas não houve medição que confirme sua causa. |
+| Docker e `iniciar.bat` sem Docker | Em 18/12/2026 o usuário pediu rodar sem a VM do WSL, que consumia recursos do PC, e escolheu um `iniciar.bat` (como no aplicativo de perícia dele). O Docker continua disponível. |
 | Automatização limitada à verificação | O usuário corrigiu expressamente o escopo; o restante do fluxo deve permanecer como está. |
 
 A exclusão de PDF remove os registros daquela importação, **não** os bytes no arquivo de originais: o mesmo hash pode ser compartilhado por outra análise ou importação simultânea. Ainda não existe coleta de arquivos órfãos nem exclusão física garantida.
@@ -250,6 +250,12 @@ python tests/browser_sei.py
 ```
 
 Os scripts criam ambientes isolados com dados sintéticos. `BROWSER_EXECUTABLE` permite apontar para Chromium existente. Não executar testes destrutivos no banco do usuário.
+
+### Execução no Windows sem Docker (18/12/2026)
+
+- `iniciar.bat` → `scripts/iniciar.ps1`: instala pelo winget o que faltar (Python 3.12 por usuário, Node.js LTS, Tesseract UB Mannheim; português do `tessdata_fast` quando o instalador não o traz), cria o ambiente em `%LOCALAPPDATA%\AnaliSEI\python`, reinstala dependências e remonta a interface só quando `requirements.txt` ou os arquivos de `frontend/` mudam (hash), roda `alembic upgrade head` e inicia API (127.0.0.1:8001) e `python -m app.worker` com `TASK_MODE=local`. Dados em `%LOCALAPPDATA%\AnaliSEI\dados`. Recusa iniciar se a versão Docker ocupa a porta (`task_mode` do health) e pergunta antes de começar vazio quando há Docker instalado.
+- `exportar-dados-do-docker.bat` → `scripts/exportar-dados-docker.ps1` + `scripts/docker_para_sqlite.py`: pausa worker/scheduler, cria o SQLite com as migrações do próprio contêiner, copia todas as tabelas, confere contagens, `foreign_key_check` e `integrity_check`, copia `/data` e confere o número de originais, depois `docker compose stop`. Não altera volumes; pasta de dados existente é renomeada.
+- Verificado no ambiente do agente: `docker_para_sqlite.py` contra PostgreSQL local com análise, processo, PDF processado, observação e 450 itens/conteúdos SEI; a API sobre o SQLite gerado listou análises, fontes, PDF original, observações e inventário. `iniciar.ps1` executado em PowerShell 7 no Linux com caminhos simulados (Python, montagem da interface, migração, API e trabalhador processando um PDF; segunda execução sem reinstalar). **Não testado em Windows real** nem com o Docker Desktop do usuário; winget, UAC e Windows PowerShell 5.1 não foram exercitados.
 
 ## 9. Pendências além da prioridade atual
 

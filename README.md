@@ -39,6 +39,25 @@ Classificação por assuntos, identificação de participantes, linha do tempo e
 
 A cobertura se refere aos PDFs recebidos. O aplicativo não presume que um arquivo contenha a íntegra do processo.
 
+## Iniciar no Windows sem Docker
+
+Dispensa o Docker Desktop e a máquina virtual do WSL. Dê dois cliques em **iniciar.bat**, na pasta do projeto.
+
+Na primeira vez, o arquivo prepara o que falta, pelo winget do Windows: Python 3.12, Node.js (só para montar a interface) e Tesseract com português para o OCR. Se o Windows pedir permissão, confirme. As próximas vezes só iniciam o AnaliSEI e abrem **http://localhost:8001** no navegador. Deixe a janela preta aberta enquanto usa o aplicativo; fechá-la encerra o AnaliSEI. Se o código for atualizado, o `iniciar.bat` reinstala apenas o que mudou e atualiza o banco preservando os dados.
+
+Os dados ficam em `%LOCALAPPDATA%\AnaliSEI\dados` (banco SQLite `analisei.db` e pasta `originals` com os PDFs). Essa pasta não é apagada por atualizações do projeto.
+
+Diferença em relação ao Docker: a busca continua ignorando acentos, mas não tem a pesquisa linguística em português do PostgreSQL (por exemplo, “contrato” não encontra “contratos”). Sem o Tesseract, PDFs com texto funcionam e páginas digitalizadas ficam como leitura parcial.
+
+### Trazer os dados do Docker
+
+Faça uma vez, antes de usar o `iniciar.bat` (ou depois; uma pasta de dados existente é guardada como `dados-anterior-<data>`, nunca substituída):
+
+1. Abra o Docker Desktop e espere iniciar.
+2. Dê dois cliques em **exportar-dados-do-docker.bat**.
+
+O script copia o banco PostgreSQL para SQLite e os PDFs originais para `%LOCALAPPDATA%\AnaliSEI\dados`, confere a quantidade de registros de cada tabela e de PDFs e, no fim, para os contêineres. Os volumes do Docker não são alterados: para voltar, use `docker compose up -d`. Depois de conferir suas análises no `iniciar.bat`, feche o Docker Desktop e desative a opção de iniciá-lo com o Windows. Só desinstale o Docker quando tiver certeza de que não precisa mais dos dados dele.
+
 ## Iniciar com Docker Desktop
 
 Pré-requisito: Docker Desktop com Docker Compose e contêineres Linux. No Windows, use o mecanismo WSL 2 do Docker Desktop.
