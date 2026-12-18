@@ -178,13 +178,30 @@ def run():
                     assert not page.evaluate("Boolean(window.stolen)")
                     dialog.get_by_role("button", name="Salvar texto offline", exact=True).click()
                     dialog.get_by_role("button", name="Texto salvo offline", exact=True).wait_for()
+                    with page.expect_download() as saved:
+                        dialog.get_by_role("button", name="Baixar", exact=True).click()
+                    assert saved.value.suggested_filename.startswith("SEI ")
+                    assert saved.value.suggested_filename.endswith(".html")
+                    body = Path(saved.value.path()).read_text("utf-8")
+                    assert "Pesquisa de preços de conectividade escolar." in body
+                    assert "<table" in body and "<script" not in body
                     page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
                     page.once("dialog", lambda d: d.accept())
                     page.get_by_role("button", name="Limpar cache", exact=True).click()
                     page.get_by_text("Cache limpo.", exact=False).wait_for()
                     (directory / "remote_down").touch()
                     page.reload()
-                    page.get_by_role("button", name="Inventário SEI", exact=True).click()
+                    page.get_by_role("button", name="Processos", exact=False).first.click()
+                    page.get_by_role("button", name="Ver textos", exact=False).click()
+                    assert (
+                        page.get_by_label("Processo para consulta SEI").input_value()
+                        == process["id"]
+                    )
+                    with page.expect_download() as offline:
+                        page.get_by_role("button", name="Baixar", exact=True).click()
+                    assert "Pesquisa de preços de conectividade escolar." in Path(
+                        offline.value.path()
+                    ).read_text("utf-8")
                     page.get_by_role("button", name="Abrir texto salvo", exact=True).click()
                     page.get_by_role("dialog").get_by_text(
                         "Pesquisa de preços de conectividade escolar.", exact=True

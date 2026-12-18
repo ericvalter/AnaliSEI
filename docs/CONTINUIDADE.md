@@ -131,6 +131,15 @@ Depois, a pedido do usuário (“não daria só para colar os números?”), o m
 
 Não verificado com a Anatel real: se a pesquisa livre com vários números ligados por OU retorna todos; se a cópia (Ctrl+A/Ctrl+C) no navegador do usuário preserva os `href`; por quanto tempo os links assinados continuam válidos (não há prazo no código lido).
 
+### Textos e download a partir do cartão do processo (18/12/2026)
+
+A pedido do usuário (após importar em lote, o cartão só tinha “Ver documentos”, que leva aos PDFs):
+
+- Cartão de processo Anatel ganhou **Ver textos**, que abre o Inventário SEI já filtrado pelo processo. O antigo “Ver documentos” passou a se chamar **Ver PDFs**.
+- **Baixar** na lista do inventário e no leitor: salva um arquivo `.html` com o texto sanitizado já obtido, cabeçalho com número SEI, processo, data da consulta, SHA-256 e link de origem. Usa a versão salva offline quando existir (funciona com a origem indisponível); senão faz a mesma leitura sob demanda de “Ler texto”. Um documento por clique; nada é baixado em lote.
+- PDFs/anexos não textuais continuam sendo baixados pelo usuário na página oficial (“Abrir no SEI”); o erro de leitura orienta isso. O conector não baixa binários.
+- Teste: `browser_sei.py` cobre download no leitor e na lista, e o filtro por **Ver textos**.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.
