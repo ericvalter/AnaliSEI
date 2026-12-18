@@ -5,7 +5,7 @@ import time
 import uuid
 import zlib
 
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 
 from . import config
 from .database import Session
@@ -128,13 +128,39 @@ def collect_inventory(collection_id):
                 new,
                 changed,
             )
-            collection.status = "completed" if inventory["complete"] else "partial"
-            collection.message = (
-                f"{len(seen)} itens listados; {new} novos e {changed} atualizados. Conteúdos não foram baixados."
+            final_status = "completed" if inventory["complete"] else "partial"
+            summary = (
+                f"{len(seen)} itens listados; {new} novos e {changed} atualizados."
                 if inventory["complete"]
                 else f"Listagem parcial: {len(seen)} itens lidos. A contagem da origem não pôde ser conciliada."
             )
-            collection.updated_at, collection.lease_until = timestamp, 0
+            # The inventory is committed now; the query stays "running" while the texts are kept.
+            collection.message = (
+                f"{summary} Baixando os textos SEI." if config.SEI_AUTO_TEXTS else summary
+            )
+            collection.updated_at, collection.lease_until = timestamp, time.time() + 300
+            analysis_id, process_id = collection.analysis_id, collection.process_id
+            db.commit()
+        try:
+            texts = config.SEI_AUTO_TEXTS and keep_process_texts(
+                collection_id, token, analysis_id, process_id, summary
+            )
+        except Exception as exc:  # the inventory is already saved
+            logger.warning(
+                "Textos SEI não baixados: collection=%s tipo=%s", collection_id, type(exc).__name__
+            )
+            texts = "Os textos SEI não puderam ser baixados agora; atualize para tentar de novo."
+        with Session() as db:
+            db.execute(
+                update(SeiCollection)
+                .where(SeiCollection.id == collection_id, SeiCollection.token == token)
+                .values(
+                    status=final_status,
+                    message=f"{summary} {texts or 'Textos não foram baixados.'}"[:500],
+                    updated_at=time.time(),
+                    lease_until=0,
+                )
+            )
             db.commit()
         return True
     except Exception as exc:
@@ -334,3 +360,87 @@ def keep_offline(db, item):
     row.saved = 1
     db.commit()
     return {"item_id": item.id, "content_id": row.id, "saved": True}
+
+
+def size_text(size):
+    if size < 1024 * 1024:
+        return f"{max(1, round(size / 1024))} KB"
+    return f"{size / 1024 / 1024:.1f} MB".replace(".", ",")
+
+
+def saved_bytes(db, analysis_id, process_id=""):
+    query = (
+        select(func.coalesce(func.sum(func.length(SeiContent.payload)), 0))
+        .join(SeiItem, SeiContent.item_id == SeiItem.id)
+        .where(SeiItem.analysis_id == analysis_id, SeiContent.saved == 1)
+    )
+    if process_id:
+        query = query.where(SeiItem.process_id == process_id)
+    return int(db.scalar(query) or 0)
+
+
+def keep_process_texts(collection_id, token, analysis_id, process_id, summary):
+    """Reads and keeps every text document of the listing that has no current saved version.
+
+    Runs after each inventory query, one document at a time, with a short pause between
+    requests. Files (PDF, attachments) are skipped and stay with the user on the SEI page.
+    """
+    with Session() as db:
+        items, saved = offline_candidates(db, analysis_id, process_id)
+        pending = [i.id for i in items if i.id not in saved]
+    kept, files, failed, stopped = 0, 0, 0, ""
+    for index, item_id in enumerate(pending):
+        with Session() as db:
+            progress = db.execute(
+                update(SeiCollection)
+                .where(SeiCollection.id == collection_id, SeiCollection.token == token)
+                .values(
+                    message=f"{summary} Baixando textos SEI: {index + 1} de {len(pending)}."[:500],
+                    lease_until=time.time() + 300,
+                    updated_at=time.time(),
+                )
+            )
+            db.commit()
+            if not progress.rowcount:
+                return ""
+            item = db.get(SeiItem, item_id)
+            try:
+                keep_offline(db, item)
+                kept += 1
+            except SeiError as exc:
+                db.rollback()
+                if exc.code == "binary":
+                    files += 1
+                elif exc.code == "interaction_required":
+                    stopped = str(exc)
+                    break
+                else:
+                    failed += 1
+                    logger.info("Texto SEI não guardado: item=%s motivo=%s", item_id, exc.code)
+            except Exception as exc:  # one bad document must not lose the inventory
+                db.rollback()
+                failed += 1
+                logger.warning(
+                    "Texto SEI não guardado: item=%s tipo=%s", item_id, type(exc).__name__
+                )
+        if config.SEI_TEXT_PAUSE:
+            time.sleep(config.SEI_TEXT_PAUSE)
+    with Session() as db:
+        items, saved = offline_candidates(db, analysis_id, process_id)
+        size = saved_bytes(db, analysis_id, process_id)
+    parts = [
+        f"Textos guardados offline: {len(saved)} de {len(items)} ({size_text(size)} no disco)."
+        if items
+        else "Nenhum texto SEI legível nesta listagem."
+    ]
+    if files:
+        parts.append(
+            f"{files} {'arquivo' if files == 1 else 'arquivos'} (PDF ou anexo) {'fica' if files == 1 else 'ficam'} no SEI."
+        )
+    if failed:
+        parts.append(
+            f"{failed} não {'pôde' if failed == 1 else 'puderam'} ser lidos; atualize para tentar de novo."
+        )
+    if stopped:
+        parts.append(f"Download interrompido: {stopped}")
+    return " ".join(parts)

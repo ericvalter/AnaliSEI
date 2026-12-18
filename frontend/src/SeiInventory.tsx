@@ -46,6 +46,10 @@ export const processNumbers = (value: string) => {
 };
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
+const size = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 const dateTime = (value: number) => new Date(value * 1000).toLocaleString('pt-BR');
 const escapeHtml = (value: string) =>
   value.replace(
@@ -103,6 +107,9 @@ ${content.html}
 type OfflineStatus = {
   readable: number;
   saved: number;
+  bytes: number;
+  estimated_bytes: number;
+  analysis_bytes: number;
   pending: { id: string; number: string; process_id: string }[];
 };
 export type ReaderItem = Pick<SeiItem, 'id' | 'number' | 'title' | 'process_number' | 'url'>;
@@ -466,8 +473,8 @@ export function SeiInventory({
       <div className="info">
         <CircleAlert size={18} />
         <span>
-          Consulte primeiro a listagem. O conteúdo é obtido apenas ao abrir um documento. A busca
-          abaixo consulta os metadados do inventário.
+          Ao consultar ou atualizar um processo, o AnaliSEI baixa a listagem e guarda todos os
+          textos SEI para consulta offline. PDFs e anexos continuam sendo baixados por você no SEI.
         </span>
       </div>
       <section className="sei-consult">
@@ -505,15 +512,19 @@ export function SeiInventory({
               Guardando {keeping.done} de {keeping.total}… Parar
             </button>
           ) : (
-            <button
-              className="secondary"
-              disabled={busy || pending || !offline?.readable}
-              title="Lê todos os textos SEI da listagem e guarda sem prazo, para consultar sem acessar a Anatel de novo. PDFs e anexos continuam no SEI."
-              onClick={keepOffline}
-            >
-              <HardDriveDownload size={17} />
-              {processId ? 'Guardar processo offline' : 'Guardar processos offline'}
-            </button>
+            offline &&
+            offline.pending.length > 0 &&
+            !pending && (
+              <button
+                className="secondary"
+                disabled={busy}
+                title="Os textos são baixados sozinhos a cada consulta. Use para tentar de novo os que falharam. PDFs e anexos continuam no SEI."
+                onClick={keepOffline}
+              >
+                <HardDriveDownload size={17} />
+                Baixar textos que faltam
+              </button>
+            )
           )}
           <a
             className="secondary sei-link"
@@ -533,9 +544,17 @@ export function SeiInventory({
           <p className="sei-hint" role="status">
             {offline.saved === offline.readable
               ? offline.readable === 1
-                ? 'O texto SEI está guardado para consulta offline.'
-                : `Todos os ${offline.readable} textos SEI estão guardados para consulta offline.`
-              : `${offline.saved} de ${offline.readable} textos SEI guardados para consulta offline.`}
+                ? 'O texto SEI está guardado para consulta offline'
+                : `Todos os ${offline.readable} textos SEI estão guardados para consulta offline`
+              : `${offline.saved} de ${offline.readable} textos SEI guardados para consulta offline`}
+            {offline.saved > 0 && `, ocupando ${size(offline.bytes)} no disco`}
+            {offline.saved > 0 &&
+              offline.saved < offline.readable &&
+              ` (cerca de ${size(offline.estimated_bytes)} com todos)`}
+            {processId &&
+              offline.analysis_bytes > offline.bytes &&
+              `. Toda a análise: ${size(offline.analysis_bytes)}`}
+            .
           </p>
         )}
         {!anatel.length && (

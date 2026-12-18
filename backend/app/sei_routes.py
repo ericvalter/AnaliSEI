@@ -20,7 +20,14 @@ from .models import (
     analysis_processes,
 )
 from .sei_connector import SEARCH_URL, SeiError, norm, result_links, safe_url
-from .sei_service import content_view, keep_offline, offline_candidates, read_item, unpack
+from .sei_service import (
+    content_view,
+    keep_offline,
+    offline_candidates,
+    read_item,
+    saved_bytes,
+    unpack,
+)
 from .text_search import search
 from .tramitacao import summarize
 
@@ -407,9 +414,15 @@ def keep_text(analysis_id: str, item_id: str, content_id: str, db: Session = DB)
 def offline_status(analysis_id: str, process_id: str = "", db: Session = DB):
     require_analysis(db, analysis_id)
     items, saved = offline_candidates(db, analysis_id, process_id)
+    count = sum(1 for i in items if i.id in saved)
+    size = saved_bytes(db, analysis_id, process_id)
     return {
         "readable": len(items),
-        "saved": sum(1 for i in items if i.id in saved),
+        "saved": count,
+        # Compressed texts kept in the database; the estimate uses the average saved text.
+        "bytes": size,
+        "estimated_bytes": size + (size // count if count else 0) * (len(items) - count),
+        "analysis_bytes": saved_bytes(db, analysis_id),
         "pending": [
             {"id": i.id, "number": i.number, "process_id": i.process_id}
             for i in items

@@ -479,7 +479,7 @@ export default function App() {
                     : view === 'processes'
                       ? 'Organize os processos que fazem parte deste trabalho.'
                       : view === 'sei'
-                        ? 'Liste os documentos da Anatel e abra somente o que precisar.'
+                        ? 'Liste os documentos da Anatel; os textos ficam guardados para consulta offline.'
                         : view === 'search'
                           ? 'Encontre palavras e frases dentro dos PDFs e dos textos SEI já lidos.'
                           : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}

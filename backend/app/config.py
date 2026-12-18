@@ -13,3 +13,7 @@ SEI_CACHE_HOURS = max(1, min(168, int(os.getenv("SEI_CACHE_HOURS", "24"))))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 (DATA_DIR / "originals").mkdir(exist_ok=True)
 (DATA_DIR / "tmp").mkdir(exist_ok=True)
+# Pause between text documents read automatically after each listing query (seconds).
+SEI_TEXT_PAUSE = max(0.0, min(5.0, float(os.getenv("SEI_TEXT_PAUSE", "0.3"))))
+# Keep every SEI text of the listing offline right after each query (requested by the user).
+SEI_AUTO_TEXTS = os.getenv("SEI_AUTO_TEXTS", "1") != "0"

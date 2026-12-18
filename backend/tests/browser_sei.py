@@ -169,13 +169,13 @@ def run():
                     assert page.get_by_role("button", name="Ler texto", exact=True).count() == 1
                     assert api(base + "/sources") == []
                     assert list((directory / "files/originals").iterdir()) == []
-                    page.get_by_text("0 de 1 textos SEI guardados", exact=False).wait_for()
-                    page.get_by_role("button", name="Guardar processo offline").click()
+                    # The query itself keeps the texts offline and reports the disk use.
                     page.get_by_text(
-                        "1 texto guardado para consulta offline", exact=False
-                    ).wait_for(timeout=15000)
+                        "Textos guardados offline: 1 de 1", exact=False
+                    ).first.wait_for(timeout=15000)
                     page.get_by_text("O texto SEI está guardado", exact=False).wait_for()
-                    page.screenshot(path=str(directory / "guardar-offline.png"))
+                    assert page.get_by_role("button", name="Baixar textos que faltam").count() == 0
+                    page.screenshot(path=os.getenv("SCREENSHOT") or str(directory / "offline.png"))
                     page.get_by_role("button", name="Ler texto", exact=True).click()
                     dialog = page.get_by_role("dialog")
                     dialog.get_by_text(

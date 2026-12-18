@@ -21,6 +21,9 @@ def client(tmp_path, monkeypatch):
     Session.configure(bind=engine)
     monkeypatch.setattr(main, "engine", engine)
     monkeypatch.setattr(config, "TASK_MODE", "local")
+    # Most tests check the inventory alone; test_sei_auto_texts covers the automatic download.
+    monkeypatch.setattr(config, "SEI_AUTO_TEXTS", False)
+    monkeypatch.setattr(config, "SEI_TEXT_PAUSE", 0)
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     (tmp_path / "tmp").mkdir()
     (tmp_path / "originals").mkdir()
