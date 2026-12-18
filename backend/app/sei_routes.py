@@ -20,7 +20,7 @@ from .models import (
     analysis_processes,
 )
 from .sei_connector import SEARCH_URL, SeiError, norm, result_links, safe_url
-from .sei_service import content_view, read_item, unpack
+from .sei_service import content_view, keep_offline, offline_candidates, read_item, unpack
 from .text_search import search
 from .tramitacao import summarize
 
@@ -401,6 +401,34 @@ def keep_text(analysis_id: str, item_id: str, content_id: str, db: Session = DB)
     row.saved = 1
     db.commit()
     return content_view(row)
+
+
+@router.get("/sei-offline")
+def offline_status(analysis_id: str, process_id: str = "", db: Session = DB):
+    require_analysis(db, analysis_id)
+    items, saved = offline_candidates(db, analysis_id, process_id)
+    return {
+        "readable": len(items),
+        "saved": sum(1 for i in items if i.id in saved),
+        "pending": [
+            {"id": i.id, "number": i.number, "process_id": i.process_id}
+            for i in items
+            if i.id not in saved
+        ],
+    }
+
+
+@router.post("/sei-items/{item_id}/offline")
+def save_offline(analysis_id: str, item_id: str, db: Session = DB):
+    item = require_item(db, analysis_id, item_id)
+    try:
+        return keep_offline(db, item)
+    except SeiError as exc:
+        db.rollback()
+        # Refusal from the origin stops the batch; other failures skip only this item.
+        if exc.code == "interaction_required":
+            raise HTTPException(409, str(exc)) from exc
+        return {"item_id": item.id, "saved": False, "reason": exc.code, "message": str(exc)}
 
 
 @router.delete("/sei-cache")
