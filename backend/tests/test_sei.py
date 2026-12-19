@@ -528,3 +528,28 @@ def test_storage_reports_disk_use_of_texts_and_database(client, remote):
     assert used["sei_saved_count"] == 1
     assert used["database_bytes"] > 0 and used["free_bytes"] > 0
     assert used["total_bytes"] == used["database_bytes"] + used["originals_bytes"]
+
+
+def test_data_folder_move_is_validated_and_only_scheduled(client, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    blocked = client.post("/api/v1/storage/move", json={"path": str(tmp_path / "x")})
+    assert blocked.status_code == 409
+    monkeypatch.setattr(config, "ANALISEI_HOME", str(home))
+    state = client.get("/api/v1/storage").json()
+    assert state["relocatable"] and state["pending_move"] == ""
+    assert state["data_dir"] == str(config.DATA_DIR)
+    assert client.post("/api/v1/storage/move", json={"path": "relativa"}).status_code == 422
+    inside = client.post("/api/v1/storage/move", json={"path": str(config.DATA_DIR / "sub")})
+    assert inside.status_code == 422
+    full = tmp_path.parent / "cheia"
+    full.mkdir(exist_ok=True)
+    (full / "arquivo").write_text("x")
+    assert client.post("/api/v1/storage/move", json={"path": str(full)}).status_code == 422
+    target = tmp_path.parent / "novo-local" / "dados"
+    moved = client.post("/api/v1/storage/move", json={"path": str(target)})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["pending_move"] == str(target.resolve())
+    assert not target.exists()  # nothing is copied while the app is open
+    assert (home / "mudar-dados-para.txt").read_text("utf-8") == str(target.resolve())
+    assert client.delete("/api/v1/storage/move").json()["pending_move"] == ""

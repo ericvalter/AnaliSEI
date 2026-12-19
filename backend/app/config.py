@@ -17,3 +17,5 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 SEI_TEXT_PAUSE = max(0.0, min(5.0, float(os.getenv("SEI_TEXT_PAUSE", "0.3"))))
 # Keep every SEI text of the listing offline right after each query (requested by the user).
 SEI_AUTO_TEXTS = os.getenv("SEI_AUTO_TEXTS", "1") != "0"
+# Set by iniciar.ps1: folder with the pointer to the data folder and a pending move request.
+ANALISEI_HOME = os.getenv("ANALISEI_HOME", "")

@@ -7,7 +7,8 @@ Chamado por iniciar.bat. Na primeira vez, prepara o que falta (Python,
 Node.js para montar a interface e Tesseract com portugues para o OCR),
 usando o winget do Windows. Nas proximas vezes, apenas inicia o servidor,
 o trabalhador de fila e abre o navegador. Os dados ficam em
-%LOCALAPPDATA%\AnaliSEI\dados. Fechar a janela encerra o AnaliSEI.
+%LOCALAPPDATA%\AnaliSEI\dados, ou na pasta escolhida no proprio AnaliSEI
+(gravada em local-dos-dados.txt). Fechar a janela encerra o AnaliSEI.
 #>
 [CmdletBinding()]
 param()
@@ -21,6 +22,13 @@ $Backend = Join-Path $Root 'backend'
 $Frontend = Join-Path $Root 'frontend'
 $Base = Join-Path $env:LOCALAPPDATA 'AnaliSEI'
 $Data = Join-Path $Base 'dados'
+# The user may pick another folder in the app; it is copied at the next start.
+$Pointer = Join-Path $Base 'local-dos-dados.txt'
+$MoveRequest = Join-Path $Base 'mudar-dados-para.txt'
+if (Test-Path -LiteralPath $Pointer) {
+    $chosen = (Get-Content -LiteralPath $Pointer -Raw -Encoding UTF8).Trim()
+    if ($chosen) { $Data = $chosen }
+}
 $Venv = Join-Path $Base 'python'
 $Port = 8001
 $Address = "http://localhost:$Port"
@@ -113,6 +121,44 @@ if (Test-PortBusy) {
         throw "A versao do Docker do AnaliSEI esta usando a porta $Port. Se ainda nao trouxe seus dados, rode exportar-dados-do-docker.bat. Se ja trouxe, feche o Docker Desktop e rode iniciar.bat de novo."
     }
     throw "Outro programa esta usando a porta $Port. Feche-o e rode iniciar.bat de novo."
+}
+
+function Get-FolderSummary($folder) {
+    $files = @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction Stop)
+    $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+    return @{ count = $files.Count; bytes = [int64]$bytes }
+}
+
+# Mudanca de local pedida no AnaliSEI: copia com o aplicativo fechado e preserva a pasta antiga.
+if (Test-Path -LiteralPath $MoveRequest) {
+    $target = (Get-Content -LiteralPath $MoveRequest -Raw -Encoding UTF8).Trim()
+    Step 'Mudando a pasta de dados'
+    try {
+        if (-not $target -or -not [IO.Path]::IsPathRooted($target)) { throw 'Caminho invalido.' }
+        if ((Test-Path -LiteralPath $target) -and
+            @(Get-ChildItem -LiteralPath $target -Force).Count -gt 0) {
+            throw 'A pasta de destino ja tem arquivos.'
+        }
+        Say "Copiando $Data para $target ..."
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        & robocopy $Data $target /E /COPY:DAT /R:2 /W:2 /NFL /NDL /NP /NJH | Out-Host
+        if ($LASTEXITCODE -ge 8) { throw "A copia falhou (robocopy $LASTEXITCODE)." }
+        $from = Get-FolderSummary $Data
+        $to = Get-FolderSummary $target
+        if ($from.count -ne $to.count -or $from.bytes -ne $to.bytes) {
+            throw 'A copia nao confere com a pasta original.'
+        }
+        Set-Content -LiteralPath $Pointer -Value $target -Encoding UTF8
+        Write-Host "Dados copiados para $target ($($to.count) arquivos)." -ForegroundColor Green
+        Write-Host "A pasta antiga foi mantida em $Data. Depois de conferir, voce pode apaga-la."
+        $Data = $target
+    }
+    catch {
+        Write-Warning "Os dados nao foram mudados de lugar: $($_.Exception.Message) O AnaliSEI continua usando $Data."
+    }
+    finally {
+        Remove-Item -LiteralPath $MoveRequest -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # Aviso para quem ainda tem os dados no Docker.
@@ -246,6 +292,7 @@ else {
 Step 'Iniciando'
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 $env:DATA_DIR = $Data
+$env:ANALISEI_HOME = $Base
 $env:TASK_MODE = 'local'
 $env:WEB_DIR = $dist
 $env:OCR_LANG = 'por'

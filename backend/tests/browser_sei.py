@@ -177,6 +177,11 @@ def run():
                     assert page.get_by_role("button", name="Baixar textos que faltam").count() == 0
                     disk = page.get_by_role("region", name="Espaço em disco")
                     disk.get_by_text("Textos SEI salvos", exact=False).wait_for()
+                    if os.getenv("ANALISEI_HOME"):
+                        disk.get_by_role("button", name="Mudar local").click()
+                        disk.get_by_label("Nova pasta dos dados").fill(str(directory / "novo"))
+                        disk.get_by_role("button", name="Agendar mudança").click()
+                        disk.get_by_text("Mudança agendada", exact=False).wait_for()
                     page.screenshot(path=os.getenv("SCREENSHOT") or str(directory / "offline.png"))
                     page.get_by_role("button", name="Ler texto", exact=True).click()
                     dialog = page.get_by_role("dialog")
