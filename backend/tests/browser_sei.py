@@ -28,7 +28,13 @@ def fixture_server(mode):
         "Documento assinado eletronicamente por Joana Prado, Gerente de Teste, em 17/12/2026, "
         "às 10:00, conforme horário oficial de Brasília.",
     )
-    remote.listings["second"] = listing(number=SECOND)
+    remote.listings["second"] = listing(
+        number=SECOND,
+        history=[
+            ("10/03/2026 09:00", "CGTIC", "TI", "Processo remetido pela unidade GABIN", True),
+            ("20/02/2026 08:30", "GABIN", "Gabinete", "Processo público gerado", False),
+        ],
+    )
 
     def factory(**kwargs):
         remote.fail = Path(os.environ["TEST_SEI_REMOTE_DOWN"]).exists()
@@ -344,12 +350,21 @@ def run():
                     page.get_by_text(
                         f"{SECOND} · Inventário atualizado", exact=False
                     ).first.wait_for(timeout=15000)
+                    page.get_by_role("button", name="Processos", exact=False).first.click()
+                    rows = page.locator(".process-row")
+                    page.get_by_text("1 envio", exact=True).wait_for()
+                    assert process["number"] in rows.first.inner_text()
+                    for order in ("Mais longos", "Mais movimentados"):
+                        page.get_by_role("button", name=order).click()
+                        assert SECOND in rows.first.inner_text()
+                        page.get_by_text("1 processo sem andamentos lidos", exact=False).wait_for()
+                        page.get_by_role("button", name="Número", exact=True).click()
                     page.set_viewport_size({"width": 390, "height": 844})
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert not errors, errors
                     browser.close()
                 print(
-                    "Inventário e texto passaram no navegador: verificação, link público, lote colado, restritos, tabela, cache, offline, pesquisa nos textos, falha preservando dados, busca e tela móvel."
+                    "Inventário e texto passaram no navegador: verificação, link público, lote colado, restritos, tabela, cache, offline, pesquisa nos textos, ordem dos processos, falha preservando dados, busca e tela móvel."
                 )
             except Exception:
                 log.flush()

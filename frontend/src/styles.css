@@ -819,9 +819,48 @@ tr:hover td {
   align-items: center;
   gap: 7px;
 }
+.process-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.process-order-options {
+  display: flex;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.process-order-options button {
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.process-order-options button + button {
+  border-left: 1px solid var(--line);
+}
+.process-order-options button.active {
+  background: var(--green);
+  color: white;
+  font-weight: 600;
+}
+.process-order-options button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -4px;
+}
+.process-order-options button.active:focus-visible {
+  outline-color: white;
+}
 .process-list {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto;
   background: white;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -865,6 +904,17 @@ tr:hover td {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #5f6d63;
+}
+.process-row-pace {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  color: #5f6d63;
+}
+.process-row-pace.active {
+  font-weight: 700;
+  color: var(--green);
 }
 .process-row-files {
   font-size: 11px;
@@ -1749,12 +1799,20 @@ dd {
     grid-template-columns: minmax(0, 1fr);
   }
   .process-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     row-gap: 2px;
   }
+  .process-row-installation {
+    margin-right: auto;
+  }
   .process-row-subject {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    order: 1;
+    flex: 1 1 max(180px, calc(100% - 340px));
+  }
+  .process-row-actions {
+    order: 2;
+    margin-left: auto;
   }
   .process-row-files {
     display: none;

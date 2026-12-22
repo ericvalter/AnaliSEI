@@ -5,7 +5,7 @@ from test_sei import collect, process, remote  # noqa: F401
 from test_workflow import area
 
 from app.sei_connector import parse_inventory
-from app.tramitacao import summarize
+from app.tramitacao import measure, summarize
 
 # Mais recente primeiro, como na página pública. Ida e volta: GABIN -> CGTIC -> GABIN.
 HISTORY = [
@@ -85,3 +85,32 @@ def test_tramitacao_endpoint_reports_each_state(client, remote):  # noqa: F811
     data = client.get(base + f"/processes/{pid}/tramitacao").json()
     assert data["status"] == "ok" and data["process_number"] == NUMBER
     assert len(data["activities"]) == 7 and len(data["passages"]) == 3
+
+
+def test_measure_counts_until_now_only_while_some_unit_has_the_process():
+    activities = parse_inventory(listing(history=HISTORY), NUMBER, PROCESS_URL)["activities"]
+    now = datetime(2026, 3, 20, 8, 30)
+    ongoing = measure(activities, now=now)
+    assert ongoing["ongoing"] and ongoing["days"] == 28.0
+    assert (ongoing["movements"], ongoing["units"], ongoing["activities"]) == (2, 2, 7)
+    closing = {
+        "at": "2026-03-12T08:30",
+        "unit": "GABIN",
+        "description": "Conclusão do processo na unidade",
+        "open": False,
+    }
+    closed = measure([closing] + [a | {"open": False} for a in activities], now=now)
+    assert not closed["ongoing"] and closed["days"] == 20.0
+
+
+def test_comparison_lists_only_processes_with_activities(client, remote):  # noqa: F811
+    base = area(client)
+    pid = process(client, base)
+    assert client.get(base + "/tramitacao").json() == []
+    collect(client, base, pid)  # a página não exibe andamentos
+    assert client.get(base + "/tramitacao").json() == []
+    remote.listing = listing(history=HISTORY)
+    collect(client, base, pid)
+    [row] = client.get(base + "/tramitacao").json()
+    assert row["process_id"] == pid and row["movements"] == 2 and row["ongoing"]
+    assert client.get(area(client, "Outra") + "/tramitacao").json() == []

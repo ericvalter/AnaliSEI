@@ -38,6 +38,7 @@ import {
   type Note,
   type Page,
   type Process,
+  type ProcessPace,
   type Segment,
   type Source,
 } from './api';
@@ -46,6 +47,13 @@ import { DiskUsage } from './DiskUsage';
 import { PdfReader } from './PdfReader';
 import { SeiInventory } from './SeiInventory';
 import { TextSearch, emptyTextSearch, type TextSearchState } from './TextSearch';
+import {
+  ProcessOrderBar,
+  ProcessPaceCells,
+  sortProcesses,
+  type Paces,
+  type ProcessOrder,
+} from './ProcessOrder';
 import { TramitacaoDialog } from './Tramitacao';
 
 type View = 'documents' | 'processes' | 'coverage' | 'sei' | 'search' | 'actors';
@@ -126,6 +134,8 @@ export default function App() {
   const [view, setView] = useState<View>('documents');
   const [seiProcess, setSeiProcess] = useState('');
   const [tramitacao, setTramitacao] = useState('');
+  const [order, setOrder] = useState<ProcessOrder>('number');
+  const [paces, setPaces] = useState<Paces>({});
   const [modal, setModal] = useState<ModalName>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -177,6 +187,7 @@ export default function App() {
 
   useEffect(() => {
     setProcesses([]);
+    setPaces({});
     setSources([]);
     setDocuments([]);
     setSelected('');
@@ -228,6 +239,21 @@ export default function App() {
       active = false;
     };
   }, [analysisId, base, query, processFilter, offset, tick]);
+
+  useEffect(() => {
+    if (!analysisId || view !== 'processes') return;
+    let active = true;
+    api<ProcessPace[]>(`${base}/tramitacao`)
+      .then((rows) => {
+        if (active) setPaces(Object.fromEntries(rows.map((row) => [row.process_id, row])));
+      })
+      .catch((e) => {
+        if (active) setError(errorText(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [analysisId, base, view]);
 
   const pending = sources.some((s) => ['queued', 'running'].includes(s.job.status));
   useEffect(() => {
@@ -772,10 +798,17 @@ export default function App() {
                 </div>
               </>
             )}
+            {view === 'processes' && processes.length > 1 && (
+              <ProcessOrderBar
+                order={order}
+                setOrder={setOrder}
+                missing={processes.filter((p) => !paces[p.id]).length}
+              />
+            )}
             {view === 'processes' && (
               <section className="process-list">
                 {processes.length ? (
-                  processes.map((p) => {
+                  sortProcesses(processes, paces, order).map((p) => {
                     const files = sources.filter((s) => s.process_id === p.id).length;
                     return (
                       <article className="process-row" key={p.id}>
@@ -789,6 +822,7 @@ export default function App() {
                         >
                           {p.subject || 'Objeto não informado'}
                         </span>
+                        <ProcessPaceCells pace={paces[p.id]} order={order} />
                         <span className="process-row-files">
                           {files} {files === 1 ? 'PDF' : 'PDFs'}
                         </span>

@@ -31,7 +31,7 @@ from .sei_service import (
     unpack,
 )
 from .text_search import search
-from .tramitacao import summarize
+from .tramitacao import measure, summarize
 
 router = APIRouter(prefix="/api/v1/analyses/{analysis_id}")
 DB = Depends(get_db)
@@ -271,6 +271,31 @@ def get_tramitacao(analysis_id: str, process_id: str, db: Session = DB):
             "message": "A listagem pública deste processo não exibe a lista de andamentos.",
         }
     return base | {"status": "ok", "collected_at": row.updated_at, **summarize(activities)}
+
+
+@router.get("/tramitacao")
+def compare_tramitacao(analysis_id: str, db: Session = DB):
+    """Tempo e movimentação dos processos da análise que têm andamentos lidos."""
+    require_analysis(db, analysis_id)
+    latest = {}
+    for collection_id, process_id in db.execute(
+        select(SeiCollection.id, SeiCollection.process_id)
+        .where(
+            SeiCollection.analysis_id == analysis_id,
+            SeiCollection.status.in_(["completed", "partial"]),
+        )
+        .order_by(SeiCollection.updated_at.desc())
+    ):
+        latest.setdefault(process_id, collection_id)
+    result = []
+    for process_id, collection_id in latest.items():
+        packed = db.scalar(
+            select(SeiCollection.activities).where(SeiCollection.id == collection_id)
+        )
+        activities = unpack(packed) if packed is not None else None
+        if activities:
+            result.append({"process_id": process_id, **measure(activities)})
+    return result
 
 
 @router.get("/atores")
