@@ -87,7 +87,7 @@ export function Assuntos({
     return failed ? null : (
       <div className="empty">
         <LoaderCircle className="spin" size={25} />
-        <p>Lendo os textos para identificar os assuntos. A primeira vez pode demorar.</p>
+        <p>Lendo os textos para identificar os assuntos. Só demora na primeira vez.</p>
       </div>
     );
 

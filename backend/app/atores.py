@@ -12,8 +12,9 @@ nome; quando não há indício suficiente, fica como não identificado.
 import html
 import json
 import re
+import sys
 import time
-from collections import Counter, OrderedDict
+from collections import Counter
 from datetime import datetime
 
 from sqlalchemy import func, or_, select
@@ -29,14 +30,18 @@ from .models import (
     Source,
     analysis_processes,
 )
+from .resultados import (
+    UNLINKED,
+    latest_collection,
+    load_findings,
+    rules_version,
+    saved_result,
+)
 from .sei_connector import norm
 from .sei_service import unpack
 from .tramitacao import summarize
 
 MAX_SOURCES = 25
-UNLINKED = "sem-processo"  # recorte dos PDFs importados sem processo vinculado
-CACHE_LIMIT = 60_000
-_cache = OrderedDict()
 
 # papel -> (grupo, texto exibido). A ordem define o papel principal de quem tem vários.
 ROLES = {
@@ -358,17 +363,6 @@ def extract(text):
                     cnpj=match[0],
                 )
     return found
-
-
-def cached(key, text, rule=extract):
-    """Achados por versão de texto (imutável), para não reler milhares de textos a cada abertura."""
-    key = (rule.__module__, *key)
-    result = _cache.get(key)
-    if result is None:
-        result = _cache[key] = rule(text())
-        while len(_cache) > CACHE_LIMIT:
-            _cache.popitem(last=False)
-    return result
 
 
 def name_key(name):
@@ -706,7 +700,7 @@ def available_texts(db, analysis_id, processes, process_id, coverage):
     for item, content_id, saved in texts.values():
         read_numbers.add((item.process_id, item.number))
         yield (
-            ("sei", content_id),
+            f"sei:{content_id}",
             lambda content_id=content_id: html_text(
                 unpack(
                     db.scalar(select(SeiContent.payload).where(SeiContent.id == content_id))
@@ -747,7 +741,7 @@ def available_texts(db, analysis_id, processes, process_id, coverage):
             if doc and doc.sei_number and (source.process_id, doc.sei_number) in read_numbers:
                 continue  # O mesmo documento já foi lido como texto SEI.
             yield (
-                ("pdf", page_id, hash(text)),
+                f"pdf:{page_id}",
                 lambda text=text: text,
                 {
                     "ref": f"pdf:{doc.id if doc else source.id}",
@@ -762,7 +756,37 @@ def available_texts(db, analysis_id, processes, process_id, coverage):
             )
 
 
+RULES = rules_version(sys.modules[__name__], norm, summarize)
+
+
+def reviews_mark(db, analysis_id):
+    rows = db.execute(
+        select(ActorReview.id, ActorReview.updated_at)
+        .where(ActorReview.analysis_id == analysis_id)
+        .order_by(ActorReview.id)
+    )
+    return [list(row) for row in rows]
+
+
 def identify(db, analysis_id, process_id=""):
+    """Atores com as fontes; por processo, o resultado fica guardado até algo mudar."""
+    if not process_id:
+        findings = load_findings(db, analysis_id, "atores", RULES)
+        return identify_now(db, analysis_id, "", findings)
+    # O trecho das unidades diz há quantos dias elas estão com o processo: vale por um dia.
+    today = datetime.now().strftime("%Y-%m-%d")
+    return saved_result(
+        db,
+        analysis_id,
+        process_id,
+        "atores",
+        RULES,
+        lambda findings: identify_now(db, analysis_id, process_id, findings),
+        [today, reviews_mark(db, analysis_id)],
+    )
+
+
+def identify_now(db, analysis_id, process_id, findings):
     query = (
         select(Process)
         .join(analysis_processes, analysis_processes.c.process_id == Process.id)
@@ -776,18 +800,7 @@ def identify(db, analysis_id, process_id=""):
     without_header = []
 
     for process in processes.values():
-        completed = (
-            select(SeiCollection)
-            .where(
-                SeiCollection.analysis_id == analysis_id,
-                SeiCollection.process_id == process.id,
-                # Uma consulta em andamento já gravou a listagem quando tem snapshot.
-                SeiCollection.snapshot.is_not(None),
-            )
-            .order_by(SeiCollection.updated_at.desc())
-            .limit(1)
-        )
-        latest = db.scalar(completed)
+        latest = db.scalar(latest_collection(analysis_id, process.id, SeiCollection))
         if latest is not None and latest.header is not None:
             add_header(registry, latest, process.number)
         elif process.installation.strip().casefold() == "anatel":
@@ -804,7 +817,7 @@ def identify(db, analysis_id, process_id=""):
 
     coverage = {}
     for key, text, source in available_texts(db, analysis_id, processes, process_id, coverage):
-        add_document(registry, cached(key, text), source)
+        add_document(registry, findings.read(key, text, extract), source)
     registry.merge_by_cnpj()
     registry.apply_reviews(
         db.scalars(
@@ -856,24 +869,30 @@ def by_process(db, analysis_id):
         .limit(1)
     ):
         scopes.append((UNLINKED, "", ""))
-    result = []
-    for process_id, number, subject in scopes:
-        found = identify(db, analysis_id, process_id)
-        result.append(
-            {
-                "id": process_id,
-                "number": number,
-                "subject": subject,
-                "coverage": found["coverage"],
-                "actors": [
-                    {
-                        k: actor[k]
-                        for k in ("key", "name", "kind", "group", "aliases", "cnpjs", "positions")
-                    }
-                    | {"roles": [{"key": r["key"], "label": r["label"]} for r in actor["roles"]]}
-                    for actor in found["actors"]
-                    if not (actor["review"] and actor["review"]["status"] == "discarded")
-                ],
-            }
+    reviews = reviews_mark(db, analysis_id)
+    return [
+        {"id": process_id, "number": number, "subject": subject}
+        | saved_result(
+            db,
+            analysis_id,
+            process_id,
+            "atores-resumo",
+            RULES,
+            lambda _, process_id=process_id: summary(identify(db, analysis_id, process_id)),
+            [reviews],
         )
-    return result
+        for process_id, number, subject in scopes
+    ]
+
+
+def summary(found):
+    fields = ("key", "name", "kind", "group", "aliases", "cnpjs", "positions")
+    return {
+        "coverage": found["coverage"],
+        "actors": [
+            {k: actor[k] for k in fields}
+            | {"roles": [{"key": r["key"], "label": r["label"]} for r in actor["roles"]]}
+            for actor in found["actors"]
+            if not (actor["review"] and actor["review"]["status"] == "discarded")
+        ],
+    }

@@ -196,3 +196,21 @@ class ActorReview(Base):
     position: Mapped[str] = mapped_column(String(250), default="")
     target: Mapped[str] = mapped_column(String(300), default="")
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SavedResult(Base):
+    """Resultado de uma análise por processo, refeito só quando a assinatura das entradas muda."""
+
+    __tablename__ = "saved_results"
+    __table_args__ = (UniqueConstraint("analysis_id", "scope", "kind"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id"), index=True)
+    # Processo, ou "sem-processo" para os PDFs não vinculados.
+    scope: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(20))
+    rules: Mapped[str] = mapped_column(String(64))
+    signature: Mapped[str] = mapped_column(String(64))
+    result: Mapped[bytes] = mapped_column(LargeBinary)
+    # Achados de cada texto lido (JSON comprimido), para ler só os textos novos.
+    findings: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)

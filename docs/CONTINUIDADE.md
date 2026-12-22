@@ -190,7 +190,7 @@ Pedido do usuário: identificar os atores responsáveis pelo processo, as partes
 - **Cadastro do SEI:** `parse_header` lê a tabela `tblCabecalho` (Autuação) da mesma página da listagem: tipo, data e **Interessados** (um por `<br>`). Nova coluna `sei_collections.header` (migração `c7a2e94b6d13`). `NULL` = consulta anterior a esta versão; a tela pede para atualizar o processo.
 - **Textos** (`backend/app/atores.py`): regras sobre os textos SEI disponíveis e páginas de PDF: assinatura eletrônica (nome, cargo, data; "Usuário Externo" vira representante), rótulos ("Interessado:", "Autuada:", "Relator:", "Representante legal:"…), endereçamento de ofícios, OAB e CNPJ. Quem assina Despacho Decisório, Decisão, Acórdão ou Ato aparece como "Assinou decisão". Unidades vêm dos andamentos e da listagem. Sem IA e sem requisição à origem.
 - **Reunião de nomes:** só nome igual (sem acentos, maiúsculas e variação de S.A./Ltda.) ou mesmo CNPJ; nomes parecidos não são unidos. CPF não é extraído. O tipo é deduzido do nome; sem indício, "Tipo não identificado".
-- **Contrato:** `GET /api/v1/analyses/{id}/atores?process_id=`. Resultado calculado a cada abertura; achados por texto ficam em memória no processo da API (a primeira abertura depois de iniciar é a mais lenta). Até 25 fontes por ator.
+- **Contrato:** `GET /api/v1/analyses/{id}/atores?process_id=`. O resultado fica guardado (ver "Análises guardadas"). Até 25 fontes por ator.
 - **Limites:** validado só com dados sintéticos; falta conferir com páginas e documentos reais da Anatel.
 
 ### Atores agrupados por processo (22/12/2026)
@@ -224,8 +224,17 @@ Pedido do usuário: "pela busca textual fazer uma análise de qual principal ass
 - **Regras** (`backend/app/assuntos.py`), sem IA e sem requisição à origem, sobre os textos SEI disponíveis e páginas de PDF: campo ou seção "Assunto", "Ementa", "Objeto", frases de apresentação ("Trata-se de…", "O presente Informe tem por objetivo…") e pedidos ("vem requerer…"). Vale a primeira de cada origem por documento.
 - **Escolha do principal:** frases parecidas (radicais em comum) são reunidas; o peso soma a origem (assunto 5, ementa 4, objeto e descrição 3, pedido 2) por tipo de documento, e repetições no mesmo tipo contam em escala logarítmica. Frases só com palavras genéricas ("Resposta ao Ofício nº…") perdem peso. Se o segundo assunto chega a 80% do primeiro, a tela avisa.
 - **Temas:** vocabulário fixo de telecomunicações e gestão (`THEMES`); conta quando está no assunto ou aparece três vezes ou mais no texto.
-- **Contrato:** `GET /api/v1/analyses/{id}/assuntos`. Calculado a cada abertura; a leitura de cada texto fica em memória, então a primeira abertura depois de iniciar é a mais lenta (cerca de 20 ms por texto de 25 KB no ambiente do agente). `available_texts`, em `atores.py`, é a leitura comum aos dois recursos.
+- **Contrato:** `GET /api/v1/analyses/{id}/assuntos`. O resultado fica guardado (ver "Análises guardadas"); a primeira leitura leva cerca de 20 ms por texto de 25 KB no ambiente do agente. `available_texts`, em `atores.py`, é a leitura comum aos dois recursos.
 - **Limites:** validado só com dados sintéticos; falta conferir com documentos reais da Anatel. Não há correção manual do assunto.
+
+### Análises guardadas (22/12/2026)
+
+Pedido do usuário: as análises de **Assuntos** e **Atores e partes** não devem rodar de novo a cada clique.
+
+- Tabela `saved_results` (migração `f2a7d58c1b94`), um resultado por processo e tipo de análise, comprimido, no mesmo banco. Vale também depois de fechar e reabrir o aplicativo.
+- **Quando refaz** (`backend/app/resultados.py`): a assinatura reúne os textos disponíveis, a listagem, os PDFs e sua separação, as correções de atores e o código das regras. Se algo muda, só o processo afetado é refeito, e só os textos novos são lidos; os achados dos demais ficam guardados junto. Correção de ator refaz a reunião dos atores da análise, sem reler textos. Mudança no código das regras relê tudo uma vez, sem número de versão para manter.
+- O detalhe dos atores de um processo é remontado uma vez por dia, sem reler textos, porque informa há quantos dias as unidades estão com o processo.
+- Medição sintética no ambiente do agente (4 processos, 500 textos): assuntos de 9,8 s para 0,02 s; atores de 1,0 s para 0,01 s.
 
 ### Como continuar
 

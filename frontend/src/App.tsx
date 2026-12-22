@@ -44,7 +44,7 @@ import {
   type Source,
 } from './api';
 import { Assuntos, type ProcessSubject } from './Assuntos';
-import { Atores, emptyAtores, type AtoresState } from './Atores';
+import { Atores, emptyAtores, type AtoresState, type ProcessSummary } from './Atores';
 import { DiskUsage } from './DiskUsage';
 import { PdfReader } from './PdfReader';
 import { SeiInventory } from './SeiInventory';
@@ -153,10 +153,19 @@ export default function App() {
   const [subjects, setSubjects] = useState<ProcessSubject[] | null>(null);
   const [subjectProcess, setSubjectProcess] = useState('');
   const [actors, setActors] = useState<AtoresState>(emptyAtores);
+  const [actorRows, setActorRows] = useState<ProcessSummary[] | null>(null);
   const [textSearch, setTextSearch] = useState<TextSearchState>(emptyTextSearch);
   const current = analyses.find((a) => a.id === analysisId);
   const selectedSource = sources.find((s) => s.id === selected);
   const base = `/analyses/${analysisId}`;
+
+  // Uma resposta atrasada de outra análise não pode aparecer nesta.
+  const keepActorRows = useCallback(
+    (rows: ProcessSummary[]) => {
+      if (activeId.current === analysisId) setActorRows(rows);
+    },
+    [analysisId],
+  );
 
   useEffect(() => {
     let active = true;
@@ -201,6 +210,7 @@ export default function App() {
     setOffset(0);
     setTextSearch(emptyTextSearch);
     setActors(emptyAtores);
+    setActorRows(null);
     setSubjects(null);
     setSubjectProcess('');
     setView('documents');
@@ -637,6 +647,8 @@ export default function App() {
                 key={analysisId}
                 base={base}
                 processes={processes}
+                result={actorRows}
+                setResult={keepActorRows}
                 state={actors}
                 setState={setActors}
                 openPdf={(sourceId, number) => {

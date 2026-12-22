@@ -9,14 +9,14 @@ na origem nem enviado a terceiros.
 
 import math
 import re
+import sys
 from collections import Counter, defaultdict
 
 from sqlalchemy import select
 
+from . import atores, text_search
 from .atores import (
-    UNLINKED,
     available_texts,
-    cached,
     clean_lines,
     document_type,
     excerpt,
@@ -25,6 +25,7 @@ from .atores import (
     plain,
 )
 from .models import Process, SeiCollection, Source, analysis_processes
+from .resultados import UNLINKED, latest_collection, rules_version, saved_result
 from .sei_service import unpack
 from .text_search import STOPWORDS, fold, stem
 
@@ -333,7 +334,7 @@ def read(text):
         elif sum(1 for _ in pattern.finditer(body)) >= BODY_MENTIONS:
             themes[index] = 1
     terms = expressions([lines[i] for i in useful], [folds[i] for i in useful])
-    return {"statements": found, "themes": themes, "terms": terms}
+    return {"statements": found, "themes": list(themes.items()), "terms": terms}
 
 
 def similar(a, b):
@@ -424,26 +425,17 @@ def pick_terms(rows, spread, scopes):
 
 
 def registered_type(db, analysis_id, process_id):
-    header = db.scalar(
-        select(SeiCollection.header)
-        .where(
-            SeiCollection.analysis_id == analysis_id,
-            SeiCollection.process_id == process_id,
-            SeiCollection.snapshot.is_not(None),
-        )
-        .order_by(SeiCollection.updated_at.desc())
-        .limit(1)
-    )
+    header = db.scalar(latest_collection(analysis_id, process_id, SeiCollection.header))
     return ((unpack(header) if header else None) or {}).get("type", "")
 
 
-def analyse(db, analysis_id, process, process_id):
+def analyse(db, analysis_id, process, process_id, findings):
     coverage, entries, demands = {}, [], []
     themes, theme_documents = Counter(), defaultdict(set)
     terms, term_documents, seen = {}, defaultdict(set), set()
     processes = {process.id: process} if process else {}
     for key, text, source in available_texts(db, analysis_id, processes, process_id, coverage):
-        found = cached(key, text, read)
+        found = findings.read(key, text, read)
         for statement in found["statements"]:
             if (source["ref"], statement["kind"]) in seen:
                 continue  # Nas páginas seguintes do PDF costuma ser citação de outra peça.
@@ -457,7 +449,7 @@ def analyse(db, analysis_id, process, process_id):
             entries.append(entry)
             if statement["kind"] in ("descricao", "pedido"):
                 demands.append(entry)
-        for index, weight in found["themes"].items():
+        for index, weight in found["themes"]:
             themes[index] += weight
             theme_documents[index].add(source["ref"])
         for name, (shown, count) in found["terms"].items():
@@ -510,6 +502,9 @@ def analyse(db, analysis_id, process, process_id):
     }
 
 
+RULES = rules_version(sys.modules[__name__], atores, text_search)
+
+
 def subjects_by_process(db, analysis_id):
     """O processo no topo: assunto principal, demanda, temas e expressões de cada um."""
     scopes = [
@@ -527,7 +522,19 @@ def subjects_by_process(db, analysis_id):
         .limit(1)
     ):
         scopes.append((None, UNLINKED))
-    result = [analyse(db, analysis_id, process, process_id) for process, process_id in scopes]
+    result = [
+        saved_result(
+            db,
+            analysis_id,
+            process_id,
+            "assuntos",
+            RULES,
+            lambda findings, process=process, process_id=process_id: analyse(
+                db, analysis_id, process, process_id, findings
+            ),
+        )
+        for process, process_id in scopes
+    ]
     spread = Counter(name for row in result for name in row["terms"])
     for row in result:
         row["terms"] = pick_terms(row["terms"], spread, len(result))

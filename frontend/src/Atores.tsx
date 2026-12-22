@@ -125,7 +125,7 @@ interface ProcessActor {
   positions: string[];
   roles: { key: string; label: string }[];
 }
-interface ProcessSummary {
+export interface ProcessSummary {
   id: string;
   number: string;
   subject: string;
@@ -154,6 +154,8 @@ const matcher = (state: AtoresState) => {
 export function Atores({
   base,
   processes,
+  result,
+  setResult,
   state,
   setState,
   openPdf,
@@ -161,12 +163,13 @@ export function Atores({
 }: {
   base: string;
   processes: Process[];
+  result: ProcessSummary[] | null; // guardado fora da tela, para reabrir sem espera
+  setResult: (rows: ProcessSummary[]) => void;
   state: AtoresState;
   setState: (next: AtoresState) => void;
   openPdf: (sourceId: string, page: number) => void;
   searchName: (name: string, processId: string) => void;
 }) {
-  const [result, setResult] = useState<ProcessSummary[] | null>(null);
   const [error, setError] = useState('');
   const update = (change: Partial<AtoresState>) => setState({ ...state, ...change });
   const load = () => api<ProcessSummary[]>(`${base}/atores/processos`).then(setResult);
@@ -183,7 +186,7 @@ export function Atores({
     return () => {
       active = false;
     };
-  }, [base, processes.length]);
+  }, [base, processes.length, setResult]);
 
   const filtering = Boolean(state.q.trim() || state.kind);
   const matches = matcher(state);
@@ -252,7 +255,7 @@ export function Atores({
       {!result && !error && (
         <div className="empty">
           <LoaderCircle className="spin" size={25} />
-          <p>Lendo os textos para identificar os atores. A primeira vez pode demorar.</p>
+          <p>Lendo os textos para identificar os atores. Só demora na primeira vez.</p>
         </div>
       )}
       {result && rows.length === 0 && (
