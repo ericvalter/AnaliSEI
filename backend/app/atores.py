@@ -34,6 +34,7 @@ from .sei_service import unpack
 from .tramitacao import summarize
 
 MAX_SOURCES = 25
+UNLINKED = "sem-processo"  # recorte dos PDFs importados sem processo vinculado
 CACHE_LIMIT = 30_000
 _cache = OrderedDict()
 
@@ -680,7 +681,7 @@ def identify(db, analysis_id, process_id=""):
     )
     if process_id:
         query = query.where(Process.id == process_id)
-    processes = {p.id: p for p in db.scalars(query)}
+    processes = {} if process_id == UNLINKED else {p.id: p for p in db.scalars(query)}
     registry = Registry()
     without_header = []
 
@@ -760,7 +761,9 @@ def identify(db, analysis_id, process_id=""):
 
     # PDFs: por página, para que a fonte abra no lugar certo.
     source_filters = [Source.analysis_id == analysis_id]
-    if process_id:
+    if process_id == UNLINKED:
+        source_filters.append(Source.process_id.is_(None))
+    elif process_id:
         source_filters.append(Source.process_id == process_id)
     pages = 0
     for source in db.scalars(select(Source).where(*source_filters)).all():
@@ -830,3 +833,41 @@ def save_review(db, analysis_id, keys, values):
         setattr(row, field, values.get(field, ""))
     db.commit()
     return row
+
+
+def by_process(db, analysis_id):
+    """Resumo com o processo no topo: quem são os atores de cada um, sem as fontes."""
+    rows = db.scalars(
+        select(Process)
+        .join(analysis_processes, analysis_processes.c.process_id == Process.id)
+        .where(analysis_processes.c.analysis_id == analysis_id)
+        .order_by(Process.number)
+    ).all()
+    scopes = [(p.id, p.number, p.subject) for p in rows]
+    if db.scalar(
+        select(Source.id)
+        .where(Source.analysis_id == analysis_id, Source.process_id.is_(None))
+        .limit(1)
+    ):
+        scopes.append((UNLINKED, "", ""))
+    result = []
+    for process_id, number, subject in scopes:
+        found = identify(db, analysis_id, process_id)
+        result.append(
+            {
+                "id": process_id,
+                "number": number,
+                "subject": subject,
+                "coverage": found["coverage"],
+                "actors": [
+                    {
+                        k: actor[k]
+                        for k in ("key", "name", "kind", "group", "aliases", "cnpjs", "positions")
+                    }
+                    | {"roles": [{"key": r["key"], "label": r["label"]} for r in actor["roles"]]}
+                    for actor in found["actors"]
+                    if not (actor["review"] and actor["review"]["status"] == "discarded")
+                ],
+            }
+        )
+    return result

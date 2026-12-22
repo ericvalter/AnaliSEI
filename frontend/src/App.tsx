@@ -477,7 +477,7 @@ export default function App() {
                         : view === 'search'
                           ? 'O CONTEÚDO, NÃO SÓ OS TÍTULOS'
                           : view === 'actors'
-                            ? 'QUEM É QUEM NO PROCESSO'
+                            ? 'QUEM É QUEM EM CADA PROCESSO'
                             : 'TRANSPARÊNCIA DA LEITURA'}
                 </span>
                 <h1>
@@ -503,7 +503,7 @@ export default function App() {
                         : view === 'search'
                           ? 'Encontre palavras e frases dentro dos PDFs e dos textos SEI já lidos.'
                           : view === 'actors'
-                            ? 'Veja quem participa, em que papel e em qual documento isso aparece.'
+                            ? 'Veja, em cada processo, quem são as partes interessadas e o que elas são.'
                             : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
                 </p>
               </div>
@@ -562,11 +562,11 @@ export default function App() {
                   const source = sources.find((s) => s.id === sourceId);
                   if (source) open(source, number);
                 }}
-                searchName={(name) => {
+                searchName={(name, processId) => {
                   setTextSearch({
                     ...emptyTextSearch,
                     q: `"${name}"`,
-                    processId: actors.processId,
+                    processId,
                   });
                   setView('search');
                 }}
@@ -812,7 +812,7 @@ export default function App() {
                           <button
                             className="text-btn"
                             onClick={() => {
-                              setActors({ ...emptyAtores, processId: p.id });
+                              setActors({ ...emptyAtores, filter: p.id, processId: p.id });
                               setView('actors');
                             }}
                           >

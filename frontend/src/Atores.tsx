@@ -12,12 +12,13 @@ import { api, json, type Process } from './api';
 import { TextReader } from './SeiInventory';
 
 export interface AtoresState {
-  processId: string;
+  filter: string;
+  processId: string; // processo aberto na tela
   q: string;
   kind: string;
   open: string;
 }
-export const emptyAtores: AtoresState = { processId: '', q: '', kind: '', open: '' };
+export const emptyAtores: AtoresState = { filter: '', processId: '', q: '', kind: '', open: '' };
 
 type Group = 'partes' | 'responsaveis' | 'representantes' | 'unidades' | 'outros';
 type Kind = 'pessoa' | 'empresa' | 'orgao' | 'entidade' | 'unidade' | 'indefinido';
@@ -114,6 +115,42 @@ const period = (actor: Actor) =>
 const count = (value: number, one: string, many: string) =>
   `${value.toLocaleString('pt-BR')} ${value === 1 ? one : many}`;
 
+interface ProcessActor {
+  key: string;
+  name: string;
+  kind: Kind;
+  group: Group;
+  aliases: string[];
+  cnpjs: string[];
+  positions: string[];
+  roles: { key: string; label: string }[];
+}
+interface ProcessSummary {
+  id: string;
+  number: string;
+  subject: string;
+  actors: ProcessActor[];
+  coverage: ActorsResult['coverage'];
+}
+
+const INLINE = 6;
+const matcher = (state: AtoresState) => {
+  const words = plain(state.q).split(/\s+/).filter(Boolean);
+  return (actor: ProcessActor) => {
+    if (state.kind && actor.kind !== state.kind) return false;
+    const text = plain(
+      [
+        actor.name,
+        ...actor.aliases,
+        ...actor.cnpjs,
+        ...actor.positions,
+        ...actor.roles.map((r) => r.label),
+      ].join(' '),
+    );
+    return words.every((word) => text.includes(word));
+  };
+};
+
 export function Atores({
   base,
   processes,
@@ -127,20 +164,16 @@ export function Atores({
   state: AtoresState;
   setState: (next: AtoresState) => void;
   openPdf: (sourceId: string, page: number) => void;
-  searchName: (name: string) => void;
+  searchName: (name: string, processId: string) => void;
 }) {
-  const [result, setResult] = useState<ActorsResult | null>(null);
+  const [result, setResult] = useState<ProcessSummary[] | null>(null);
   const [error, setError] = useState('');
-  const [reader, setReader] = useState<{ source: ActorSource; words: string[] } | null>(null);
-  const [showDiscarded, setShowDiscarded] = useState(false);
-  const [saveError, setSaveError] = useState('');
   const update = (change: Partial<AtoresState>) => setState({ ...state, ...change });
+  const load = () => api<ProcessSummary[]>(`${base}/atores/processos`).then(setResult);
 
   useEffect(() => {
     let active = true;
-    setResult(null);
-    setError('');
-    api<ActorsResult>(`${base}/atores?process_id=${encodeURIComponent(state.processId)}`)
+    api<ProcessSummary[]>(`${base}/atores/processos`)
       .then((data) => {
         if (active) setResult(data);
       })
@@ -150,42 +183,14 @@ export function Atores({
     return () => {
       active = false;
     };
-  }, [base, state.processId]);
+  }, [base, processes.length]);
 
-  // Recarrega sem apagar a lista, para não perder o lugar na tela.
-  const change = async (request: () => Promise<unknown>) => {
-    setSaveError('');
-    const processId = state.processId;
-    try {
-      await request();
-      const data = await api<ActorsResult>(
-        `${base}/atores?process_id=${encodeURIComponent(processId)}`,
-      );
-      setResult(data);
-      return true;
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Não foi possível guardar a correção.');
-      return false;
-    }
-  };
-  const save: Save = (actor, body) =>
-    change(() => api(`${base}/atores/revisao`, json('PUT', { keys: actor.keys, ...body })));
-  const undo = (id: string) =>
-    change(() => api(`${base}/atores/revisao/${id}`, { method: 'DELETE' }));
-
-  const words = plain(state.q).split(/\s+/).filter(Boolean);
-  const matching = (result?.actors || []).filter((actor) => {
-    if (state.kind && actor.kind !== state.kind) return false;
-    const text = plain(
-      [actor.name, ...actor.aliases, ...actor.cnpjs, ...actor.positions].join(' ') +
-        ' ' +
-        actor.roles.map((r) => r.label).join(' '),
-    );
-    return words.every((word) => text.includes(word));
-  });
-  const shown = matching.filter((a) => a.review?.status !== 'discarded');
-  const discarded = matching.filter((a) => a.review?.status === 'discarded');
-  const coverage = result?.coverage;
+  const filtering = Boolean(state.q.trim() || state.kind);
+  const matches = matcher(state);
+  const rows = (result || [])
+    .filter((p) => !state.filter || p.id === state.filter)
+    .map((process) => ({ process, matching: process.actors.filter(matches) }))
+    .filter((row) => !filtering || row.matching.length > 0);
 
   return (
     <>
@@ -211,8 +216,8 @@ export function Atores({
         <select
           className="filter-select"
           aria-label="Processo dos atores"
-          value={state.processId}
-          onChange={(e) => update({ processId: e.target.value, open: '' })}
+          value={state.filter}
+          onChange={(e) => update({ filter: e.target.value, processId: e.target.value, open: '' })}
         >
           <option value="">Todos os processos</option>
           {processes.map((p) => (
@@ -236,17 +241,12 @@ export function Atores({
         </select>
       </div>
       <p className="search-help">
-        Identificação automática pelo cadastro do SEI, pelas assinaturas e pelo que está escrito nos
-        textos. Clique em um nome para conferir de onde veio cada papel.
+        Cada processo mostra suas partes interessadas. Abra o processo para ver também os
+        responsáveis, os representantes e as unidades, com a fonte de cada papel.
       </p>
       {error && (
         <p className="error" role="alert">
           {error}
-        </p>
-      )}
-      {saveError && (
-        <p className="error" role="alert">
-          {saveError}
         </p>
       )}
       {!result && !error && (
@@ -255,60 +255,213 @@ export function Atores({
           <p>Lendo os textos para identificar os atores. A primeira vez pode demorar.</p>
         </div>
       )}
-      {coverage && (
-        <>
-          <div className="text-search-summary" aria-live="polite">
-            <strong>{count(shown.length, 'ator identificado', 'atores identificados')}</strong>
-            <span>
-              Lidos: {count(coverage.sei_texts, 'texto SEI', 'textos SEI')} e{' '}
-              {count(coverage.pdf_pages, 'página de PDF', 'páginas de PDF')}.
-            </span>
-          </div>
-          {coverage.without_header.length > 0 && (
-            <div className="info actors-notice">
-              <CircleAlert size={16} />
-              <span>
-                {coverage.without_header.length === 1
-                  ? `Atualize o processo ${coverage.without_header[0]} no Inventário SEI para ler os interessados cadastrados.`
-                  : `Atualize ${coverage.without_header.length} processos no Inventário SEI para ler os interessados cadastrados.`}
-              </span>
-            </div>
-          )}
-          {coverage.sei_without_text > 0 && (
-            <div className="info actors-notice">
-              <CircleAlert size={16} />
-              <span>
-                {count(
-                  coverage.sei_without_text,
-                  'documento ainda está sem texto baixado e ficou',
-                  'documentos ainda estão sem texto baixado e ficaram',
-                )}{' '}
-                fora desta identificação.
-              </span>
-            </div>
-          )}
-          {shown.length === 0 && discarded.length === 0 && (
-            <div className="empty">
-              <Users size={26} />
-              <h2>Nenhum ator encontrado</h2>
-              <p>
-                {result.actors.length
-                  ? 'Mude os filtros para ver os demais.'
-                  : 'Consulte o processo no Inventário SEI ou importe os PDFs dele.'}
-              </p>
-            </div>
-          )}
-        </>
+      {result && rows.length === 0 && (
+        <div className="empty">
+          <Users size={26} />
+          <h2>{result.length ? 'Nenhum ator encontrado' : 'Nenhum processo nesta análise'}</h2>
+          <p>
+            {result.length
+              ? 'Mude os filtros para ver os demais.'
+              : 'Cadastre um processo para identificar as partes interessadas.'}
+          </p>
+        </div>
+      )}
+      {rows.map(({ process, matching }) => {
+        const open = state.processId === process.id;
+        const title = process.number || 'PDFs sem processo vinculado';
+        const parties = process.actors.filter((a) => a.group === 'partes');
+        const listed = filtering ? matching : parties;
+        const others = GROUPS.slice(1)
+          .map(([group, label]) => [label, process.actors.filter((a) => a.group === group).length])
+          .filter(([, total]) => total)
+          .map(([label, total]) => `${label}: ${total}`);
+        const toggle = () => update({ processId: open ? '' : process.id, open: '' });
+        return (
+          <section className="process-actors" key={process.id} aria-label={`Atores de ${title}`}>
+            <button className="process-actors-head" aria-expanded={open} onClick={toggle}>
+              {open ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+              <strong>{title}</strong>
+              <span>{process.subject}</span>
+              <small>{others.join(' · ')}</small>
+            </button>
+            {open ? (
+              <ProcessActors
+                base={base}
+                processId={process.id}
+                state={state}
+                update={update}
+                openPdf={openPdf}
+                searchName={(name) => searchName(name, process.number ? process.id : '')}
+                changed={load}
+                elsewhere={(key) =>
+                  result!
+                    .filter(
+                      (p) => p.id !== process.id && p.number && p.actors.some((a) => a.key === key),
+                    )
+                    .map((p) => p.number)
+                }
+              />
+            ) : (
+              <div className="process-parties">
+                {listed.length ? (
+                  <ul>
+                    {listed.slice(0, INLINE).map((actor) => (
+                      <li key={actor.key}>
+                        <button
+                          className="text-btn"
+                          onClick={() => update({ processId: process.id, open: actor.key })}
+                        >
+                          {actor.name}
+                        </button>
+                        <span className="actor-kind">{KINDS[actor.kind]}</span>
+                        {actor.roles.map((role) => (
+                          <span className="actor-role" key={role.key}>
+                            {role.label}
+                          </span>
+                        ))}
+                      </li>
+                    ))}
+                    {listed.length > INLINE && (
+                      <li>
+                        <button className="text-btn" onClick={toggle}>
+                          e mais {listed.length - INLINE}
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                ) : (
+                  <p>
+                    Nenhuma parte interessada identificada.{' '}
+                    {process.coverage.without_header.length > 0 &&
+                      'Atualize este processo no Inventário SEI para ler os interessados cadastrados.'}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {rows.length > 0 && (
+        <p className="search-help actors-note">
+          Identificação automática. Nomes iguais são reunidos, mas homônimos podem existir. O tipo é
+          deduzido do nome quando não há CNPJ ou assinatura. A ausência de alguém nesta lista não
+          prova que não participou.
+        </p>
+      )}
+    </>
+  );
+}
+
+function ProcessActors({
+  base,
+  processId,
+  state,
+  update,
+  openPdf,
+  searchName,
+  changed,
+  elsewhere,
+}: {
+  base: string;
+  processId: string;
+  state: AtoresState;
+  update: (change: Partial<AtoresState>) => void;
+  openPdf: (sourceId: string, page: number) => void;
+  searchName: (name: string) => void;
+  changed: () => Promise<void>;
+  elsewhere: (key: string) => string[];
+}) {
+  const [result, setResult] = useState<ActorsResult | null>(null);
+  const [error, setError] = useState('');
+  const [reader, setReader] = useState<{ source: ActorSource; words: string[] } | null>(null);
+  const [showDiscarded, setShowDiscarded] = useState(false);
+  const url = `${base}/atores?process_id=${encodeURIComponent(processId)}`;
+
+  useEffect(() => {
+    let active = true;
+    api<ActorsResult>(url)
+      .then((data) => {
+        if (active) setResult(data);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Falha ao identificar os atores.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [url]);
+
+  // Recarrega sem apagar a lista, para não perder o lugar na tela.
+  const change = async (request: () => Promise<unknown>) => {
+    setError('');
+    try {
+      await request();
+      setResult(await api<ActorsResult>(url));
+      await changed();
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível guardar a correção.');
+      return false;
+    }
+  };
+  const save: Save = (actor, body) =>
+    change(() => api(`${base}/atores/revisao`, json('PUT', { keys: actor.keys, ...body })));
+  const undo = (id: string) =>
+    change(() => api(`${base}/atores/revisao/${id}`, { method: 'DELETE' }));
+
+  const matching = (result?.actors || []).filter(matcher(state));
+  const shown = matching.filter((a) => a.review?.status !== 'discarded');
+  const discarded = matching.filter((a) => a.review?.status === 'discarded');
+  const coverage = result?.coverage;
+  return (
+    <div className="process-actors-body">
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {!result && !error && (
+        <p className="tramitacao-loading">
+          <LoaderCircle className="spin" size={16} /> Carregando atores…
+        </p>
+      )}
+      {coverage && coverage.without_header.length > 0 && (
+        <div className="info actors-notice">
+          <CircleAlert size={16} />
+          <span>
+            Atualize este processo no Inventário SEI para ler os interessados cadastrados.
+          </span>
+        </div>
+      )}
+      {coverage && coverage.sei_without_text > 0 && (
+        <div className="info actors-notice">
+          <CircleAlert size={16} />
+          <span>
+            {count(
+              coverage.sei_without_text,
+              'documento ainda está sem texto baixado e ficou',
+              'documentos ainda estão sem texto baixado e ficaram',
+            )}{' '}
+            fora desta identificação.
+          </span>
+        </div>
+      )}
+      {result && !matching.length && (
+        <p>
+          {result.actors.length
+            ? 'Nenhum ator deste processo atende aos filtros.'
+            : 'Consulte o processo no Inventário SEI ou importe os PDFs dele.'}
+        </p>
       )}
       {GROUPS.map(([group, title, help]) => {
         const rows = shown.filter((a) => a.group === group);
         if (!rows.length) return null;
         return (
           <section className="actors-group" key={group} aria-label={title}>
-            <h2>
+            <h3>
               {title} <span>{rows.length}</span>
               <small>{help}</small>
-            </h2>
+            </h3>
             <ul>
               {rows.map((actor) => (
                 <ActorRow
@@ -316,7 +469,7 @@ export function Atores({
                   actor={actor}
                   open={state.open === actor.key}
                   toggle={() => update({ open: state.open === actor.key ? '' : actor.key })}
-                  showProcesses={!state.processId}
+                  elsewhere={elsewhere(actor.key)}
                   searchName={searchName}
                   roles={result!.roles}
                   others={result!.actors.filter(
@@ -358,10 +511,10 @@ export function Atores({
           )}
         </section>
       )}
-      {result && result.actors.length > 0 && (
+      {coverage && (
         <p className="search-help actors-note">
-          Nomes iguais são reunidos, mas homônimos podem existir. O tipo é deduzido do nome quando
-          não há CNPJ ou assinatura. A ausência de alguém nesta lista não prova que não participou.
+          Lidos: {count(coverage.sei_texts, 'texto SEI', 'textos SEI')} e{' '}
+          {count(coverage.pdf_pages, 'página de PDF', 'páginas de PDF')} deste processo.
         </p>
       )}
       {reader && (
@@ -382,7 +535,7 @@ export function Atores({
           updated={async () => {}}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -390,7 +543,7 @@ function ActorRow({
   actor,
   open,
   toggle,
-  showProcesses,
+  elsewhere,
   openSource,
   searchName,
   roles,
@@ -401,7 +554,7 @@ function ActorRow({
   actor: Actor;
   open: boolean;
   toggle: () => void;
-  showProcesses: boolean;
+  elsewhere: string[];
   openSource: (source: ActorSource) => void;
   searchName: (name: string) => void;
   roles: Role[];
@@ -420,7 +573,6 @@ function ActorRow({
   const details = [
     actor.positions[0],
     actor.cnpjs.length ? `CNPJ ${actor.cnpjs.join(', ')}` : '',
-    showProcesses && actor.processes.length > 1 ? `${actor.processes.length} processos` : '',
   ].filter(Boolean);
   return (
     <li className="actor">
@@ -533,9 +685,7 @@ function ActorRow({
               Aparece em: {actor.document_types.map((t) => `${t.type} (${t.count})`).join(', ')}
             </p>
           )}
-          {showProcesses && actor.processes.some(Boolean) && (
-            <p>Processos: {actor.processes.filter(Boolean).join(', ')}</p>
-          )}
+          {elsewhere.length > 0 && <p>O mesmo nome também aparece em: {elsewhere.join(', ')}</p>}
           <ol>
             {actor.sources.map((source, index) => (
               <li key={index}>
@@ -550,11 +700,7 @@ function ActorRow({
                     <span>{source.title}</span>
                   )}
                   <small>
-                    {[
-                      source.sei_number && `SEI nº ${source.sei_number}`,
-                      source.date,
-                      showProcesses && source.process_number,
-                    ]
+                    {[source.sei_number && `SEI nº ${source.sei_number}`, source.date]
                       .filter(Boolean)
                       .join(' · ')}
                   </small>

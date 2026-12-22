@@ -9,7 +9,7 @@ from test_workflow import area, pdf_bytes, processed
 
 from app.atores import extract, html_text, kind_of, name_key
 from app.database import Session
-from app.models import SeiCollection, SeiContent
+from app.models import SeiCollection, SeiContent, Source
 from app.sei_connector import parse_inventory
 
 SIGNED = (
@@ -286,3 +286,30 @@ def test_corrections_are_validated_and_stay_in_their_area(client):
     assert (
         client.delete(f"/api/v1/analyses/{other}/atores/revisao/{saved['id']}").status_code == 404
     )
+
+
+def test_overview_is_grouped_by_process(client):
+    base = area(client)
+    first = client.post(
+        base + "/processes", json={"number": NUMBER, "installation": "Outro", "subject": "Outorga"}
+    ).json()["id"]
+    second = client.post(
+        base + "/processes", json={"number": "53500.000002/2026-55", "installation": "Outro"}
+    ).json()["id"]
+    source = processed(client, base, pdf_bytes(["Interessado: Alfa Ltda", "Relator: Ana Reis"]))
+    loose = client.get(base + "/atores/processos").json()
+    assert [p["id"] for p in loose] == [first, second, "sem-processo"]
+    assert [a["name"] for a in loose[2]["actors"]] == ["Alfa Ltda", "Ana Reis"]
+    assert len(actors(client, base, process_id="sem-processo")["actors"]) == 2
+    with Session() as db:
+        db.execute(update(Source).values(process_id=first))
+        db.commit()
+    assert source
+    review(client, base, named(client, base, "Ana Reis"), "discarded")
+    data = client.get(base + "/atores/processos").json()
+    assert [(p["number"], [a["name"] for a in p["actors"]]) for p in data] == [
+        (NUMBER, ["Alfa Ltda"]),
+        ("53500.000002/2026-55", []),
+    ]
+    assert data[0]["subject"] == "Outorga" and data[0]["actors"][0]["group"] == "partes"
+    assert client.get("/api/v1/analyses/x/atores/processos").status_code == 404
