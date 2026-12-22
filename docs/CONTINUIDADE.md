@@ -191,7 +191,15 @@ Pedido do usuário: identificar os atores responsáveis pelo processo, as partes
 - **Textos** (`backend/app/atores.py`): regras sobre os textos SEI disponíveis e páginas de PDF: assinatura eletrônica (nome, cargo, data; "Usuário Externo" vira representante), rótulos ("Interessado:", "Autuada:", "Relator:", "Representante legal:"…), endereçamento de ofícios, OAB e CNPJ. Quem assina Despacho Decisório, Decisão, Acórdão ou Ato aparece como "Assinou decisão". Unidades vêm dos andamentos e da listagem. Sem IA e sem requisição à origem.
 - **Reunião de nomes:** só nome igual (sem acentos, maiúsculas e variação de S.A./Ltda.) ou mesmo CNPJ; nomes parecidos não são unidos. CPF não é extraído. O tipo é deduzido do nome; sem indício, "Tipo não identificado".
 - **Contrato:** `GET /api/v1/analyses/{id}/atores?process_id=`. Resultado calculado a cada abertura; achados por texto ficam em memória no processo da API (a primeira abertura depois de iniciar é a mais lenta). Até 25 fontes por ator.
-- **Limites:** validado só com dados sintéticos; falta conferir com páginas e documentos reais da Anatel. Não há correção manual (confirmar, corrigir ou descartar um ator).
+- **Limites:** validado só com dados sintéticos; falta conferir com páginas e documentos reais da Anatel.
+
+### Correção manual dos atores (22/12/2026)
+
+Pedido do usuário. Ao abrir um ator: **Confirmar**, **Corrigir** (nome, tipo, papel, cargo), **Juntar com outro** e **Descartar**, todos reversíveis. A correção fica na tabela `actor_reviews` (migração `e1b64f0d8a37`) e é aplicada por cima da identificação, que não é alterada: sobrevive a novas consultas e o texto de origem de cada papel continua visível.
+
+- `PUT /analyses/{id}/atores/revisao` com `keys` (nomes normalizados do ator, vindos da listagem) e `status` `confirmed|corrected|discarded|joined`; `DELETE .../revisao/{id}` desfaz. Uma correção por ator; a nova substitui a anterior.
+- Vale para toda a análise, não por processo. O papel corrigido substitui todos os papéis identificados daquele ator.
+- Não há inclusão manual de um ator que não foi identificado.
 
 ### Como continuar
 
@@ -316,7 +324,7 @@ Estas são possibilidades de continuidade, não autorização para implementar t
 
 - Citações e anotações por trecho/versão do teor HTML, sem inventar páginas físicas (a pesquisa no teor já existe).
 - Obtenção/importação seletiva de PDFs/anexos pelo conector.
-- Assuntos, revisão manual dos atores identificados, relações, linha do tempo e exportação.
+- Assuntos, relações, linha do tempo e exportação.
 - IA e busca semântica com provedor configurável, recorte de fontes, revisão e citações verificáveis.
 - Backup/restore, manutenção de armazenamento e eventual coleta segura de originais órfãos.
 - Medições de capacidade, testes reais PostgreSQL e autenticação/autorização antes de uso em rede.

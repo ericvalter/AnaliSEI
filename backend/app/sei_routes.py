@@ -1,5 +1,5 @@
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -8,9 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import config
-from .atores import identify
+from .atores import KINDS, ROLES, identify, review_view, save_review
 from .database import get_db
 from .models import (
+    ActorReview,
     Analysis,
     Document,
     Process,
@@ -45,6 +46,19 @@ class CollectionInput(BaseModel):
 class ResultsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     markup: str = Field(min_length=1, max_length=4_000_000)
+
+
+class ActorReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    keys: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
+        min_length=1, max_length=200
+    )
+    status: Literal["confirmed", "corrected", "discarded", "joined"]
+    name: str = Field(default="", max_length=250)
+    kind: str = Field(default="", max_length=20)
+    role: str = Field(default="", max_length=40)
+    position: str = Field(default="", max_length=250)
+    target: str = Field(default="", max_length=300)
 
 
 def require_analysis(db, analysis_id):
@@ -271,6 +285,29 @@ def list_actors(analysis_id: str, process_id: str = "", db: Session = DB):
     ):
         raise HTTPException(404, "Processo não encontrado nesta análise.")
     return identify(db, analysis_id, process_id)
+
+
+@router.put("/atores/revisao")
+def review_actor(analysis_id: str, body: ActorReviewInput, db: Session = DB):
+    require_analysis(db, analysis_id)
+    if body.kind and body.kind not in KINDS:
+        raise HTTPException(422, "Tipo de ator desconhecido.")
+    if body.role and body.role not in ROLES:
+        raise HTTPException(422, "Papel desconhecido.")
+    if body.status == "joined" and (not body.target or body.target in body.keys):
+        raise HTTPException(422, "Escolha outro ator para juntar.")
+    return review_view(save_review(db, analysis_id, body.keys, body.model_dump(exclude={"keys"})))
+
+
+@router.delete("/atores/revisao/{review_id}")
+def undo_actor_review(analysis_id: str, review_id: str, db: Session = DB):
+    """Desfaz a correção; o ator volta a aparecer como foi identificado."""
+    row = db.get(ActorReview, review_id)
+    if row is None or row.analysis_id != analysis_id:
+        raise HTTPException(404, "Correção não encontrada nesta análise.")
+    db.delete(row)
+    db.commit()
+    return {"undone": True}
 
 
 @router.get("/sei-items")

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -8,7 +8,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, type Process } from './api';
+import { api, json, type Process } from './api';
 import { TextReader } from './SeiInventory';
 
 export interface AtoresState {
@@ -25,6 +25,7 @@ type Kind = 'pessoa' | 'empresa' | 'orgao' | 'entidade' | 'unidade' | 'indefinid
 interface ActorSource {
   kind: 'cadastro' | 'andamentos' | 'listagem' | 'sei' | 'pdf';
   role: string;
+  role_label: string;
   title: string;
   excerpt: string;
   process_number: string;
@@ -35,6 +36,19 @@ interface ActorSource {
   url?: string;
   source_id?: string;
   page?: number;
+}
+interface Review {
+  id: string;
+  status: 'confirmed' | 'corrected' | 'discarded' | 'joined';
+  name: string;
+  kind: string;
+  role: string;
+  position: string;
+}
+interface Role {
+  key: string;
+  label: string;
+  group: Group;
 }
 interface Actor {
   key: string;
@@ -52,9 +66,15 @@ interface Actor {
   last: string;
   source_count: number;
   sources: ActorSource[];
+  keys: string[];
+  found: { name: string; kind: Kind; names: string[] };
+  joined: { id: string; name: string }[];
+  review: Review | null;
 }
+type Save = (actor: Actor, body: Record<string, string>) => Promise<boolean>;
 interface ActorsResult {
   actors: Actor[];
+  roles: Role[];
   coverage: {
     sei_texts: number;
     sei_without_text: number;
@@ -112,6 +132,8 @@ export function Atores({
   const [result, setResult] = useState<ActorsResult | null>(null);
   const [error, setError] = useState('');
   const [reader, setReader] = useState<{ source: ActorSource; words: string[] } | null>(null);
+  const [showDiscarded, setShowDiscarded] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const update = (change: Partial<AtoresState>) => setState({ ...state, ...change });
 
   useEffect(() => {
@@ -130,8 +152,29 @@ export function Atores({
     };
   }, [base, state.processId]);
 
+  // Recarrega sem apagar a lista, para não perder o lugar na tela.
+  const change = async (request: () => Promise<unknown>) => {
+    setSaveError('');
+    const processId = state.processId;
+    try {
+      await request();
+      const data = await api<ActorsResult>(
+        `${base}/atores?process_id=${encodeURIComponent(processId)}`,
+      );
+      setResult(data);
+      return true;
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Não foi possível guardar a correção.');
+      return false;
+    }
+  };
+  const save: Save = (actor, body) =>
+    change(() => api(`${base}/atores/revisao`, json('PUT', { keys: actor.keys, ...body })));
+  const undo = (id: string) =>
+    change(() => api(`${base}/atores/revisao/${id}`, { method: 'DELETE' }));
+
   const words = plain(state.q).split(/\s+/).filter(Boolean);
-  const shown = (result?.actors || []).filter((actor) => {
+  const matching = (result?.actors || []).filter((actor) => {
     if (state.kind && actor.kind !== state.kind) return false;
     const text = plain(
       [actor.name, ...actor.aliases, ...actor.cnpjs, ...actor.positions].join(' ') +
@@ -140,6 +183,8 @@ export function Atores({
     );
     return words.every((word) => text.includes(word));
   });
+  const shown = matching.filter((a) => a.review?.status !== 'discarded');
+  const discarded = matching.filter((a) => a.review?.status === 'discarded');
   const coverage = result?.coverage;
 
   return (
@@ -199,6 +244,11 @@ export function Atores({
           {error}
         </p>
       )}
+      {saveError && (
+        <p className="error" role="alert">
+          {saveError}
+        </p>
+      )}
       {!result && !error && (
         <div className="empty">
           <LoaderCircle className="spin" size={25} />
@@ -237,7 +287,7 @@ export function Atores({
               </span>
             </div>
           )}
-          {shown.length === 0 && (
+          {shown.length === 0 && discarded.length === 0 && (
             <div className="empty">
               <Users size={26} />
               <h2>Nenhum ator encontrado</h2>
@@ -268,10 +318,16 @@ export function Atores({
                   toggle={() => update({ open: state.open === actor.key ? '' : actor.key })}
                   showProcesses={!state.processId}
                   searchName={searchName}
+                  roles={result!.roles}
+                  others={result!.actors.filter(
+                    (a) => a.key !== actor.key && a.review?.status !== 'discarded',
+                  )}
+                  save={save}
+                  undo={undo}
                   openSource={(source) =>
                     source.kind === 'pdf'
                       ? openPdf(source.source_id!, source.page || 1)
-                      : setReader({ source, words: [actor.name, ...actor.aliases] })
+                      : setReader({ source, words: actor.found.names })
                   }
                 />
               ))}
@@ -279,6 +335,29 @@ export function Atores({
           </section>
         );
       })}
+      {discarded.length > 0 && (
+        <section className="actors-group" aria-label="Descartados">
+          <button
+            className="text-btn"
+            aria-expanded={showDiscarded}
+            onClick={() => setShowDiscarded(!showDiscarded)}
+          >
+            {showDiscarded ? 'Ocultar descartados' : `Ver descartados (${discarded.length})`}
+          </button>
+          {showDiscarded && (
+            <ul>
+              {discarded.map((actor) => (
+                <li className="actor actor-discarded" key={actor.key}>
+                  <span>{actor.name}</span>
+                  <button className="text-btn" onClick={() => undo(actor.review!.id)}>
+                    Restaurar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {result && result.actors.length > 0 && (
         <p className="search-help actors-note">
           Nomes iguais são reunidos, mas homônimos podem existir. O tipo é deduzido do nome quando
@@ -314,6 +393,10 @@ function ActorRow({
   showProcesses,
   openSource,
   searchName,
+  roles,
+  others,
+  save,
+  undo,
 }: {
   actor: Actor;
   open: boolean;
@@ -321,19 +404,37 @@ function ActorRow({
   showProcesses: boolean;
   openSource: (source: ActorSource) => void;
   searchName: (name: string) => void;
+  roles: Role[];
+  others: Actor[];
+  save: Save;
+  undo: (id: string) => Promise<boolean>;
 }) {
+  const [mode, setMode] = useState<'' | 'edit' | 'join'>('');
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<boolean>) => {
+    setBusy(true);
+    if (await action()) setMode('');
+    setBusy(false);
+  };
+  const review = actor.review;
   const details = [
     actor.positions[0],
     actor.cnpjs.length ? `CNPJ ${actor.cnpjs.join(', ')}` : '',
     showProcesses && actor.processes.length > 1 ? `${actor.processes.length} processos` : '',
   ].filter(Boolean);
-  const roleName = (key: string) => actor.roles.find((r) => r.key === key)?.label || '';
   return (
     <li className="actor">
       <button className="actor-row" aria-expanded={open} onClick={toggle}>
         {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
         <span className="actor-name">
-          <strong>{actor.name}</strong>
+          <strong>
+            {actor.name}
+            {review && review.status !== 'joined' && (
+              <span className="actor-reviewed">
+                {review.status === 'confirmed' ? 'Confirmado' : 'Corrigido por você'}
+              </span>
+            )}
+          </strong>
           {details.length > 0 && <small>{details.join(' · ')}</small>}
         </span>
         <span className="actor-kind">{KINDS[actor.kind]}</span>
@@ -351,6 +452,78 @@ function ActorRow({
       </button>
       {open && (
         <div className="actor-detail">
+          <div className="actor-actions">
+            {!review && (
+              <button
+                className="text-btn"
+                disabled={busy}
+                onClick={() => run(() => save(actor, { status: 'confirmed' }))}
+              >
+                Confirmar
+              </button>
+            )}
+            <button className="text-btn" onClick={() => setMode(mode === 'edit' ? '' : 'edit')}>
+              Corrigir
+            </button>
+            <button
+              className="text-btn"
+              disabled={!others.length}
+              onClick={() => setMode(mode === 'join' ? '' : 'join')}
+            >
+              Juntar com outro
+            </button>
+            <button
+              className="text-btn"
+              disabled={busy}
+              onClick={() => run(() => save(actor, { status: 'discarded' }))}
+            >
+              Descartar
+            </button>
+            {review && (
+              <button
+                className="text-btn"
+                disabled={busy}
+                onClick={() => run(() => undo(review.id))}
+              >
+                {review.status === 'confirmed' ? 'Desfazer confirmação' : 'Desfazer correção'}
+              </button>
+            )}
+          </div>
+          {mode === 'edit' && (
+            <EditActor
+              actor={actor}
+              roles={roles}
+              busy={busy}
+              cancel={() => setMode('')}
+              save={(body) => run(() => save(actor, body))}
+            />
+          )}
+          {mode === 'join' && (
+            <JoinActor
+              actor={actor}
+              others={others}
+              busy={busy}
+              cancel={() => setMode('')}
+              save={(body) => run(() => save(actor, body))}
+            />
+          )}
+          {review?.status === 'corrected' && (
+            <p>
+              Identificado originalmente como {actor.found.name} ({KINDS[actor.found.kind]}).
+            </p>
+          )}
+          {actor.joined.map((other) => (
+            <p key={other.id}>
+              Você juntou {other.name} a este ator.{' '}
+              <button
+                className="text-btn"
+                disabled={busy}
+                onClick={() => run(() => undo(other.id))}
+              >
+                Separar
+              </button>
+            </p>
+          ))}
           {actor.aliases.length > 0 && <p>Também aparece como {actor.aliases.join('; ')}.</p>}
           {actor.positions.length > 1 && (
             <p>Outros cargos: {actor.positions.slice(1).join('; ')}.</p>
@@ -367,7 +540,7 @@ function ActorRow({
             {actor.sources.map((source, index) => (
               <li key={index}>
                 <div>
-                  <span className="actor-role">{roleName(source.role)}</span>
+                  <span className="actor-role">{source.role_label}</span>
                   {source.kind === 'sei' || source.kind === 'pdf' ? (
                     <button className="text-btn" onClick={() => openSource(source)}>
                       {source.title}
@@ -394,7 +567,7 @@ function ActorRow({
             <p>
               {actor.source_count > actor.sources.length &&
                 `Mostrando ${actor.sources.length} de ${actor.source_count} fontes. `}
-              <button className="text-btn" onClick={() => searchName(actor.name)}>
+              <button className="text-btn" onClick={() => searchName(actor.found.name)}>
                 Pesquisar este nome em todos os textos
               </button>
             </p>
@@ -402,5 +575,134 @@ function ActorRow({
         </div>
       )}
     </li>
+  );
+}
+
+function EditActor({
+  actor,
+  roles,
+  busy,
+  cancel,
+  save,
+}: {
+  actor: Actor;
+  roles: Role[];
+  busy: boolean;
+  cancel: () => void;
+  save: (body: Record<string, string>) => void;
+}) {
+  const review = actor.review;
+  const [name, setName] = useState(actor.name);
+  const [kind, setKind] = useState<string>(actor.kind);
+  const [role, setRole] = useState(review?.role || '');
+  const [position, setPosition] = useState(actor.positions[0] || '');
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    // Guarda só o que difere do identificado, para o restante acompanhar novas leituras.
+    save({
+      status: 'corrected',
+      name: name.trim() === actor.found.name ? '' : name.trim(),
+      kind: kind === actor.found.kind ? '' : kind,
+      role,
+      position:
+        position.trim() === (actor.positions[0] || '') ? review?.position || '' : position.trim(),
+    });
+  };
+  return (
+    <form className="actor-form" aria-label={`Corrigir ${actor.name}`} onSubmit={submit}>
+      <label>
+        Nome
+        <input required maxLength={250} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        O que é
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          {Object.entries(KINDS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Papel
+        <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="">Manter os papéis identificados</option>
+          {GROUPS.map(([group, title]) => (
+            <optgroup key={group} label={title}>
+              {roles
+                .filter((r) => r.group === group)
+                .map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.label}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label>
+        Cargo ou descrição
+        <input maxLength={250} value={position} onChange={(e) => setPosition(e.target.value)} />
+      </label>
+      <p>A correção vale para todos os processos desta análise e é mantida nas atualizações.</p>
+      <div>
+        <button className="primary" disabled={busy || !name.trim()}>
+          Salvar correção
+        </button>
+        <button type="button" className="secondary" onClick={cancel}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function JoinActor({
+  actor,
+  others,
+  busy,
+  cancel,
+  save,
+}: {
+  actor: Actor;
+  others: Actor[];
+  busy: boolean;
+  cancel: () => void;
+  save: (body: Record<string, string>) => void;
+}) {
+  const [target, setTarget] = useState('');
+  const options = [...others].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const chosen = others.find((a) => a.key === target);
+  return (
+    <form
+      className="actor-form"
+      aria-label={`Juntar ${actor.name}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (chosen) save({ status: 'joined', target: chosen.key, name: chosen.name });
+      }}
+    >
+      <label>
+        {actor.name} é o mesmo que
+        <select required value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Escolha o ator</option>
+          {options.map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.name} ({KINDS[a.kind]})
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>Os documentos dos dois passam a aparecer no ator escolhido. Você pode separar depois.</p>
+      <div>
+        <button className="primary" disabled={busy || !chosen}>
+          Juntar
+        </button>
+        <button type="button" className="secondary" onClick={cancel}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }

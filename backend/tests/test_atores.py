@@ -200,3 +200,89 @@ def test_process_of_another_area_is_not_found(client):
     base = area(client)
     assert client.get(base + "/atores?process_id=x").status_code == 404
     assert client.get("/api/v1/analyses/x/atores").status_code == 404
+
+
+def review(client, base, actor, status, **values):
+    result = client.put(
+        base + "/atores/revisao", json={"keys": actor["keys"], "status": status, **values}
+    )
+    assert result.status_code == 200, result.text
+    return result.json()
+
+
+def named(client, base, name, **params):
+    return next(a for a in actors(client, base, **params)["actors"] if a["name"] == name)
+
+
+def three_actors(client):
+    base = area(client)
+    processed(
+        client,
+        base,
+        pdf_bytes(
+            ["Interessado: Alfa Brasil", "Requerente: Alfa Brasil Norte", "Relator: Ana Reis"]
+        ),
+    )
+    return base
+
+
+def test_corrections_override_and_can_be_undone(client):
+    base = three_actors(client)
+    actor = named(client, base, "Alfa Brasil")
+    assert actor["kind"] == "indefinido" and actor["review"] is None
+    saved = review(
+        client, base, actor, "corrected",
+        name="Alfa Brasil Telecomunicações", kind="empresa", role="fiscalizada", position="Grupo",
+    )  # fmt: skip
+    fixed = named(client, base, "Alfa Brasil Telecomunicações")
+    assert fixed["kind"] == "empresa" and fixed["positions"] == ["Grupo"]
+    assert [r["key"] for r in fixed["roles"]] == ["fiscalizada"]
+    # O que foi identificado continua registrado e com a fonte.
+    assert fixed["found"]["name"] == "Alfa Brasil"
+    assert fixed["sources"][0]["role_label"] == "Interessado"
+    # Uma nova correção substitui a anterior em vez de acumular.
+    assert review(client, base, fixed, "discarded")["id"] == saved["id"]
+    assert named(client, base, "Alfa Brasil")["review"]["status"] == "discarded"
+    assert client.delete(base + f"/atores/revisao/{saved['id']}").status_code == 200
+    assert named(client, base, "Alfa Brasil")["review"] is None
+    assert client.delete(base + f"/atores/revisao/{saved['id']}").status_code == 404
+
+
+def test_joined_actors_share_sources_and_can_be_separated(client):
+    base = three_actors(client)
+    north, main = named(client, base, "Alfa Brasil Norte"), named(client, base, "Alfa Brasil")
+    review(client, base, main, "corrected", kind="empresa")
+    joined = review(client, base, north, "joined", target=main["key"], name="Alfa Brasil")
+    data = actors(client, base)["actors"]
+    assert len(data) == 2
+    both = next(a for a in data if a["name"] == "Alfa Brasil")
+    assert {r["key"] for r in both["roles"]} == {"interessado", "requerente"}
+    assert both["aliases"] == ["Alfa Brasil Norte"] and both["kind"] == "empresa"
+    assert both["joined"] == [{"id": joined["id"], "name": "Alfa Brasil Norte"}]
+    # Corrigir o ator reunido não altera a junção.
+    review(client, base, both, "confirmed")
+    client.delete(base + f"/atores/revisao/{joined['id']}")
+    assert len(actors(client, base)["actors"]) == 3
+    # Junções em círculo não fazem ninguém desaparecer.
+    review(client, base, north, "joined", target=main["key"])
+    review(client, base, main, "joined", target=north["key"])
+    assert len(actors(client, base)["actors"]) == 3
+
+
+def test_corrections_are_validated_and_stay_in_their_area(client):
+    base = three_actors(client)
+    actor = named(client, base, "Ana Reis")
+    url = base + "/atores/revisao"
+    for values in (
+        {"status": "corrected", "kind": "x"},
+        {"status": "corrected", "role": "x"},
+        {"status": "joined"},
+        {"status": "joined", "target": actor["key"]},
+        {"status": "outro"},
+    ):
+        assert client.put(url, json={"keys": actor["keys"], **values}).status_code == 422
+    saved = review(client, base, actor, "confirmed")
+    other = client.post("/api/v1/analyses", json={"name": "Outra"}).json()["id"]
+    assert (
+        client.delete(f"/api/v1/analyses/{other}/atores/revisao/{saved['id']}").status_code == 404
+    )

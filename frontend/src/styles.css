@@ -2622,3 +2622,49 @@ dd {
     padding-left: 18px;
   }
 }
+
+/* Correção manual dos atores */
+.actor-reviewed {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #9a5d00;
+}
+.actor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 4px 0 8px;
+}
+.actor-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+  background: #f7f9f4;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.actor-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+.actor-form p,
+.actor-form > div {
+  grid-column: 1 / -1;
+}
+.actor-form > div {
+  display: flex;
+  gap: 8px;
+}
+.actor-discarded {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}

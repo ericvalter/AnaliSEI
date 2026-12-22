@@ -177,3 +177,22 @@ class SeiContent(Base):
     fetched_at: Mapped[float] = mapped_column(Float, default=time.time)
     expires_at: Mapped[float] = mapped_column(Float)
     saved: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ActorReview(Base):
+    """Correção do usuário sobre um ator identificado; a identificação original não é alterada."""
+
+    __tablename__ = "actor_reviews"
+    __table_args__ = (UniqueConstraint("analysis_id", "key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id"), index=True)
+    key: Mapped[str] = mapped_column(String(300))
+    # Todos os nomes normalizados reunidos no ator quando a correção foi feita (JSON).
+    keys: Mapped[str] = mapped_column(Text, default="[]")
+    status: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(250), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="")
+    role: Mapped[str] = mapped_column(String(40), default="")
+    position: Mapped[str] = mapped_column(String(250), default="")
+    target: Mapped[str] = mapped_column(String(300), default="")
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)

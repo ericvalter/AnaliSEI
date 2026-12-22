@@ -242,6 +242,31 @@ def run():
                     signers.get_by_text("Gerente de Teste", exact=False).first.wait_for()
                     if os.getenv("SCREENSHOT_ATORES"):
                         page.screenshot(path=os.environ["SCREENSHOT_ATORES"])
+                    # Correção manual: vale na hora, sobrevive à recarga e pode ser desfeita.
+                    signers.get_by_role("button", name="Corrigir", exact=True).click()
+                    form = signers.get_by_role("form", name="Corrigir Joana Prado")
+                    form.get_by_label("Nome").fill("Joana Prado Lima")
+                    form.get_by_label("Papel").select_option("relator")
+                    if os.getenv("SCREENSHOT_CORRIGIR"):
+                        page.screenshot(path=os.environ["SCREENSHOT_CORRIGIR"])
+                    form.get_by_role("button", name="Salvar correção").click()
+                    signers.get_by_text("Corrigido por você", exact=True).wait_for()
+                    signers.get_by_text("Relator", exact=True).wait_for()
+                    signers.get_by_role("button", name="Descartar", exact=True).click()
+                    page.get_by_role("button", name="Ver descartados (1)").click()
+                    assert signers.count() == 0
+                    page.get_by_role("button", name="Restaurar", exact=True).click()
+                    signers.get_by_role("button", name="Joana Prado").wait_for()
+                    signers.get_by_role("button", name="Juntar com outro").click()
+                    joining = signers.get_by_role("form", name="Juntar Joana Prado")
+                    joining.get_by_role("combobox").select_option(
+                        label="OPERADORA ALFA S.A. (Empresa)"
+                    )
+                    joining.get_by_role("button", name="Juntar", exact=True).click()
+                    signers.wait_for(state="detached")
+                    parties.get_by_role("button", name="OPERADORA ALFA").click()
+                    parties.get_by_role("button", name="Separar", exact=True).click()
+                    signers.get_by_role("button", name="Joana Prado").click()
                     signers.get_by_role("button", name="Informe 5", exact=True).click()
                     page.get_by_role("dialog").locator("mark").first.wait_for()
                     page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
