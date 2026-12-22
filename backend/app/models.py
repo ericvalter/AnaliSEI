@@ -130,6 +130,8 @@ class SeiCollection(Base):
     snapshot: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     # Andamentos da listagem (JSON comprimido); "null" quando a origem não os exibiu.
     activities: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Cabeçalho da listagem: tipo, data de registro e interessados (JSON comprimido).
+    header: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     item_count: Mapped[int] = mapped_column(Integer, default=0)
     new_count: Mapped[int] = mapped_column(Integer, default=0)
     changed_count: Mapped[int] = mapped_column(Integer, default=0)

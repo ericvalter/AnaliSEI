@@ -22,6 +22,12 @@ def fixture_server(mode):
 
     remote = FakeAnatel()
     remote.challenge = True
+    remote.listing = listing(interested=["OPERADORA ALFA S.A."])
+    remote.document = remote.document.replace(
+        "Assinatura de teste",
+        "Documento assinado eletronicamente por Joana Prado, Gerente de Teste, em 17/12/2026, "
+        "às 10:00, conforme horário oficial de Brasília.",
+    )
     remote.listings["second"] = listing(number=SECOND)
 
     def factory(**kwargs):
@@ -224,11 +230,29 @@ def run():
                         "Pesquisa de preços de conectividade escolar.", exact=True
                     ).wait_for()
                     page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
+                    # Atores: cadastro do SEI e assinatura do texto salvo, com a fonte aberta.
+                    page.get_by_role("button", name="Processos", exact=False).first.click()
+                    page.get_by_role("button", name="Atores", exact=True).click()
+                    assert page.get_by_label("Processo dos atores").input_value() == process["id"]
+                    parties = page.get_by_role("region", name="Partes interessadas")
+                    parties.get_by_text("Interessado no cadastro do SEI", exact=True).wait_for()
+                    parties.get_by_text("Empresa", exact=True).wait_for()
+                    signers = page.get_by_role("region", name="Responsáveis")
+                    signers.get_by_role("button", name="Joana Prado").click()
+                    signers.get_by_text("Gerente de Teste", exact=False).first.wait_for()
+                    if os.getenv("SCREENSHOT_ATORES"):
+                        page.screenshot(path=os.environ["SCREENSHOT_ATORES"])
+                    signers.get_by_role("button", name="Informe 5", exact=True).click()
+                    page.get_by_role("dialog").locator("mark").first.wait_for()
+                    page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
+                    signers.get_by_role("button", name="Pesquisar este nome").click()
+                    page.locator(".text-hit mark").first.wait_for()
                     # Pesquisa nos textos: alcança o texto salvo, sem consultar a origem.
                     page.get_by_role("button", name="Pesquisa nos textos", exact=True).click()
                     page.get_by_label("Pesquisar nos textos").fill("preco conectividades")
                     hit = page.locator(".text-hit").first
                     hit.get_by_text("Texto SEI salvo", exact=True).wait_for()
+                    hit.locator("mark", has_text="preços").wait_for()
                     assert hit.locator("mark").all_inner_texts() == ["preços", "conectividade"]
                     hit.locator(".text-hit-title").click()
                     reader = page.get_by_role("dialog")

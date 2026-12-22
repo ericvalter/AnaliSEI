@@ -35,7 +35,7 @@ A primeira versão permite criar áreas de análise, cadastrar os processos de u
 
 ### Etapas seguintes
 
-Classificação por assuntos, identificação de participantes, linha do tempo e consultas por IA seguem planejadas. O cadastro de um processo não inicia uma consulta automaticamente: use a tela Inventário SEI. A pesquisa pública por número pode exigir verificação Cloudflare; o aplicativo sinaliza essa condição e aceita o link público da página de listagem obtido pelo usuário no navegador.
+A tela **Atores e partes** identifica interessados, responsáveis, representantes e unidades, sempre com a fonte. Classificação por assuntos e consultas por IA seguem planejadas. O cadastro de um processo não inicia uma consulta automaticamente: use a tela Inventário SEI. A pesquisa pública por número pode exigir verificação Cloudflare; o aplicativo sinaliza essa condição e aceita o link público da página de listagem obtido pelo usuário no navegador.
 
 A cobertura se refere aos PDFs recebidos. O aplicativo não presume que um arquivo contenha a íntegra do processo.
 

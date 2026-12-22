@@ -23,6 +23,7 @@ import {
   Split,
   Trash2,
   UploadCloud,
+  Users,
   X,
   ZoomIn,
   ZoomOut,
@@ -40,13 +41,14 @@ import {
   type Segment,
   type Source,
 } from './api';
+import { Atores, emptyAtores, type AtoresState } from './Atores';
 import { DiskUsage } from './DiskUsage';
 import { PdfReader } from './PdfReader';
 import { SeiInventory } from './SeiInventory';
 import { TextSearch, emptyTextSearch, type TextSearchState } from './TextSearch';
 import { TramitacaoDialog } from './Tramitacao';
 
-type View = 'documents' | 'processes' | 'coverage' | 'sei' | 'search';
+type View = 'documents' | 'processes' | 'coverage' | 'sei' | 'search' | 'actors';
 type ModalName = 'analysis' | 'process' | 'import' | null;
 const date = (value: number) => new Date(value * 1000).toLocaleDateString('pt-BR');
 const bytes = (value: number) =>
@@ -136,6 +138,7 @@ export default function App() {
   const [selected, setSelected] = useState('');
   const [deleting, setDeleting] = useState('');
   const [page, setPage] = useState(1);
+  const [actors, setActors] = useState<AtoresState>(emptyAtores);
   const [textSearch, setTextSearch] = useState<TextSearchState>(emptyTextSearch);
   const current = analyses.find((a) => a.id === analysisId);
   const selectedSource = sources.find((s) => s.id === selected);
@@ -182,6 +185,7 @@ export default function App() {
     setProcessFilter('');
     setOffset(0);
     setTextSearch(emptyTextSearch);
+    setActors(emptyAtores);
     setView('documents');
     setError('');
     refresh(analysisId).catch((e) => {
@@ -331,6 +335,16 @@ export default function App() {
             Processos<span>{processes.length}</span>
           </button>
           <button
+            className={view === 'actors' ? 'nav-item active' : 'nav-item'}
+            onClick={() => {
+              setView('actors');
+              setSelected('');
+            }}
+          >
+            <Users size={19} />
+            Atores e partes
+          </button>
+          <button
             className={view === 'search' ? 'nav-item active' : 'nav-item'}
             onClick={() => {
               setView('search');
@@ -364,7 +378,7 @@ export default function App() {
         </nav>
         <div className="sidebar-next">
           <span className="eyebrow">PRÓXIMAS ETAPAS</span>
-          <p>Assuntos, participantes e análise assistida serão integrados ao seu acervo.</p>
+          <p>Assuntos e análise assistida serão integrados ao seu acervo.</p>
           <span className="version-tag">Em desenvolvimento</span>
         </div>
         <DiskUsage />
@@ -462,7 +476,9 @@ export default function App() {
                         ? 'PRIMEIRO A LISTAGEM, DEPOIS A LEITURA'
                         : view === 'search'
                           ? 'O CONTEÚDO, NÃO SÓ OS TÍTULOS'
-                          : 'TRANSPARÊNCIA DA LEITURA'}
+                          : view === 'actors'
+                            ? 'QUEM É QUEM NO PROCESSO'
+                            : 'TRANSPARÊNCIA DA LEITURA'}
                 </span>
                 <h1>
                   {view === 'documents'
@@ -473,7 +489,9 @@ export default function App() {
                         ? 'Inventário SEI'
                         : view === 'search'
                           ? 'Pesquisa nos textos'
-                          : 'Importações e cobertura'}
+                          : view === 'actors'
+                            ? 'Atores e partes interessadas'
+                            : 'Importações e cobertura'}
                 </h1>
                 <p>
                   {view === 'documents'
@@ -484,7 +502,9 @@ export default function App() {
                         ? 'Liste os documentos da Anatel; os textos ficam guardados para consulta offline.'
                         : view === 'search'
                           ? 'Encontre palavras e frases dentro dos PDFs e dos textos SEI já lidos.'
-                          : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
+                          : view === 'actors'
+                            ? 'Veja quem participa, em que papel e em qual documento isso aparece.'
+                            : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
                 </p>
               </div>
               <button
@@ -503,7 +523,7 @@ export default function App() {
                 {current.objective}
               </p>
             )}
-            {view !== 'sei' && view !== 'search' && (
+            {view !== 'sei' && view !== 'search' && view !== 'actors' && (
               <section className="stats" aria-label="Resumo da análise">
                 <Stat
                   icon={<FolderOpen size={19} />}
@@ -530,6 +550,27 @@ export default function App() {
                   sub={pending ? 'Há arquivos em processamento' : 'Confira em importações'}
                 />
               </section>
+            )}
+            {view === 'actors' && (
+              <Atores
+                key={analysisId}
+                base={base}
+                processes={processes}
+                state={actors}
+                setState={setActors}
+                openPdf={(sourceId, number) => {
+                  const source = sources.find((s) => s.id === sourceId);
+                  if (source) open(source, number);
+                }}
+                searchName={(name) => {
+                  setTextSearch({
+                    ...emptyTextSearch,
+                    q: `"${name}"`,
+                    processId: actors.processId,
+                  });
+                  setView('search');
+                }}
+              />
             )}
             {view === 'search' && (
               <TextSearch
@@ -768,6 +809,15 @@ export default function App() {
                               Tramitação <ArrowRight size={13} />
                             </button>
                           )}
+                          <button
+                            className="text-btn"
+                            onClick={() => {
+                              setActors({ ...emptyAtores, processId: p.id });
+                              setView('actors');
+                            }}
+                          >
+                            Atores <ArrowRight size={13} />
+                          </button>
                           <button
                             className="text-btn"
                             onClick={() => {

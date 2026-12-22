@@ -2485,3 +2485,140 @@ dd {
   font-size: 11px;
   color: var(--muted);
 }
+
+/* Atores e partes interessadas */
+.actors-notice {
+  margin-bottom: 10px;
+}
+.actors-group {
+  margin-top: 18px;
+}
+.actors-group h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--green);
+  margin: 0 0 8px;
+}
+.actors-group h2 span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.actors-group h2 small {
+  letter-spacing: normal;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.actors-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.actor + .actor {
+  border-top: 1px solid var(--line);
+}
+.actor-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 2.2fr) 130px minmax(0, 2fr) 150px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 14px;
+  background: none;
+  border: 0;
+  text-align: left;
+  font-size: 12px;
+  color: inherit;
+  cursor: pointer;
+}
+.actor-row:hover {
+  background: #f7f9f4;
+}
+.actor-name strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.actor-row small,
+.actor-detail small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.actor-kind {
+  color: var(--muted);
+}
+.actor-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.actor-role {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #edf2e5;
+  color: #48603a;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.actor-count {
+  text-align: right;
+}
+.actor-detail {
+  padding: 4px 18px 14px 42px;
+  font-size: 12px;
+}
+.actor-detail p {
+  margin: 4px 0;
+  color: #536b47;
+}
+.actor-detail ol {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.actor-detail li {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.actor-detail li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actor-detail q {
+  display: block;
+  margin-top: 4px;
+  color: #56635a;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.actors-note {
+  margin-top: 14px;
+}
+@media (max-width: 950px) {
+  .actor-row {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+  .actor-roles {
+    grid-column: 2 / -1;
+  }
+  .actor-count {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+  .actor-detail {
+    padding-left: 18px;
+  }
+}

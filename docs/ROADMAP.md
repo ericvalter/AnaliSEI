@@ -68,7 +68,7 @@ A prova prática do conector pode ocorrer em paralelo à etapa 1. A prioridade �
 
 - [ ] Criar taxonomia de assuntos por área de análise.
 - [ ] Relacionar assuntos a processos, documentos e trechos.
-- [ ] Identificar participantes e seus papéis com fontes.
+- [x] Identificar participantes e seus papéis com fontes (por regras, sem revisão manual ainda).
 - [ ] Sugerir relações e aliases sem unir homônimos automaticamente.
 - [ ] Permitir confirmar, corrigir ou rejeitar sugestões.
 - [ ] Implementar linha do tempo e exportação do catálogo.
