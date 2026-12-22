@@ -10,6 +10,7 @@ nome; quando não há indício suficiente, fica como não identificado.
 """
 
 import html
+import json
 import re
 import time
 from collections import Counter, OrderedDict
@@ -18,6 +19,7 @@ from datetime import datetime
 from sqlalchemy import func, or_, select
 
 from .models import (
+    ActorReview,
     Document,
     Page,
     Process,
@@ -63,6 +65,7 @@ ROLES = {
 }
 ORDER = {role: index for index, role in enumerate(ROLES)}
 GROUPS = ["partes", "responsaveis", "representantes", "unidades", "outros"]
+KINDS = ("pessoa", "empresa", "orgao", "entidade", "unidade", "indefinido")
 PERSON_ROLES = {"relator", "decisao", "fiscal", "signatario", "advogado", "externo"}
 
 LABELS = [
@@ -407,6 +410,18 @@ def iso(date):
         return ""
 
 
+def review_view(row):
+    if row is None:
+        return None
+    fields = ("id", "status", "name", "kind", "role", "position", "updated_at")
+    return {field: getattr(row, field) for field in fields}
+
+
+def display_name(actor):
+    names = actor["names"]
+    return actor.get("main_name") or max(names, key=lambda n: (names[n], n != n.upper(), n))
+
+
 class Registry:
     def __init__(self):
         self.actors = {}
@@ -422,6 +437,9 @@ class Registry:
                 "documents": {},
                 "types": Counter(),
                 "sources": {},
+                "keys": {key},
+                "joined": [],
+                "review": None,
             },
         )
         actor["names"][finding["name"]] += 1
@@ -440,7 +458,12 @@ class Registry:
         actor["sources"].setdefault(
             (role, reference),
             {k: v for k, v in source.items() if k != "ref"}
-            | {"role": role, "excerpt": finding["excerpt"], "sort": date},
+            | {
+                "role": role,
+                "role_label": ROLES[role][1],
+                "excerpt": finding["excerpt"],
+                "sort": date,
+            },
         )
 
     def merge_by_cnpj(self):
@@ -453,22 +476,89 @@ class Registry:
                 for cnpj in actor["cnpjs"]:
                     owner[cnpj] = key
                 continue
+            self.absorb(target, key)
             into = self.actors[target]
-            for field in ("names", "cnpjs", "types"):
-                into[field].update(actor[field])
-            for role, references in actor["roles"].items():
-                into["roles"].setdefault(role, set()).update(references)
-            for field in ("positions", "documents", "sources"):
-                into[field] = actor[field] | into[field]
+            into["keys"] |= actor["keys"]
             for cnpj in into["cnpjs"]:
                 owner[cnpj] = target
-            del self.actors[key]
+
+    def absorb(self, target, key):
+        into, actor = self.actors[target], self.actors.pop(key)
+        for field in ("names", "cnpjs"):
+            into[field].update(actor[field])
+        for reference in actor["documents"].keys() - into["documents"].keys():
+            title = next(s["title"] for (_, r), s in actor["sources"].items() if r == reference)
+            into["types"][document_type(title)] += 1
+        for role, references in actor["roles"].items():
+            into["roles"].setdefault(role, set()).update(references)
+        for field in ("positions", "documents", "sources"):
+            into[field] = actor[field] | into[field]
+        into["joined"] += actor["joined"]
+
+    def apply_reviews(self, reviews):
+        """Aplica as correções do usuário por cima da identificação automática."""
+        known = {row.id: set(json.loads(row.keys)) | {row.key} for row in reviews}
+        by_key = {key: row for row in reviews for key in known[row.id]}
+        for actor in self.actors.values():
+            actor["review"] = next((by_key[k] for k in sorted(actor["keys"]) if k in by_key), None)
+        owner = {k: key for key, actor in self.actors.items() for k in actor["keys"]}
+
+        def destination(row):
+            seen, target = {row.id}, row.target
+            while (following := by_key.get(target)) and following.status == "joined":
+                if following.id in seen:
+                    return None  # Junções em círculo: mantém os atores separados.
+                seen.add(following.id)
+                target = following.target
+            return target
+
+        moves = [
+            (key, actor["review"], destination(actor["review"]))
+            for key, actor in self.actors.items()
+            if actor["review"] and actor["review"].status == "joined"
+        ]
+        for key, row, target in moves:
+            into = owner.get(target)
+            if into is None or into == key or into not in self.actors:
+                continue
+            main = self.actors[into]
+            main.setdefault("main_name", display_name(main))
+            name = display_name(self.actors[key])
+            self.absorb(into, key)
+            main["joined"].append({"id": row.id, "name": name})
 
     def view(self):
         result = []
         for key, actor in self.actors.items():
             roles = sorted(actor["roles"], key=ORDER.get)
-            name = max(actor["names"], key=lambda n: (actor["names"][n], n != n.upper(), n))
+            name = display_name(actor)
+            found = {
+                "name": name,
+                "kind": kind_of(name, set(roles), actor["cnpjs"]),
+                "names": sorted(actor["names"]),
+            }
+            shown_roles = [
+                {"key": r, "label": ROLES[r][1], "count": len(actor["roles"][r])} for r in roles
+            ]
+            positions = [
+                p for p, _ in sorted(actor["positions"].items(), key=lambda p: p[1])[::-1]
+            ][:6]
+            kind, review = found["kind"], actor["review"]
+            if review and review.status == "joined":
+                # O ator principal não aparece neste recorte; ao menos usa o nome escolhido.
+                name = review.name or name
+            elif review:
+                name, kind = review.name or name, review.kind or kind
+                if review.role in ROLES:
+                    shown_roles = [
+                        {
+                            "key": review.role,
+                            "label": ROLES[review.role][1],
+                            "count": len(actor["documents"]),
+                        }
+                    ]
+                if review.position:
+                    positions = [review.position]
             sources = sorted(actor["sources"].values(), key=lambda s: s["sort"], reverse=True)
             # Uma fonte de cada papel primeiro, depois as mais recentes.
             chosen = [next(s for s in sources if s["role"] == role) for role in roles]
@@ -480,16 +570,15 @@ class Registry:
                     "key": key,
                     "name": name,
                     "aliases": sorted(variants.values()),
-                    "kind": kind_of(name, set(roles), actor["cnpjs"]),
-                    "group": ROLES[roles[0]][0],
+                    "kind": kind,
+                    "group": ROLES[shown_roles[0]["key"]][0],
                     "cnpjs": sorted(actor["cnpjs"]),
-                    "positions": [
-                        p for p, _ in sorted(actor["positions"].items(), key=lambda p: p[1])[::-1]
-                    ][:6],
-                    "roles": [
-                        {"key": r, "label": ROLES[r][1], "count": len(actor["roles"][r])}
-                        for r in roles
-                    ],
+                    "positions": positions,
+                    "roles": shown_roles,
+                    "keys": sorted(actor["keys"]),
+                    "found": found,
+                    "joined": actor["joined"],
+                    "review": review_view(review),
                     "documents": len(actor["documents"]),
                     "document_types": [
                         {"type": t, "count": c} for t, c in actor["types"].most_common(4)
@@ -703,7 +792,15 @@ def identify(db, analysis_id, process_id=""):
                 },
             )
     registry.merge_by_cnpj()
+    registry.apply_reviews(
+        db.scalars(
+            select(ActorReview)
+            .where(ActorReview.analysis_id == analysis_id)
+            .order_by(ActorReview.updated_at)
+        ).all()
+    )
     return {
+        "roles": [{"key": r, "label": label, "group": g} for r, (g, label) in ROLES.items()],
         "actors": registry.view(),
         "coverage": {
             "sei_texts": len(texts),
@@ -712,3 +809,24 @@ def identify(db, analysis_id, process_id=""):
             "without_header": without_header,
         },
     }
+
+
+def save_review(db, analysis_id, keys, values):
+    """Uma correção por ator: a nova substitui a anterior do mesmo ator."""
+    keys = sorted(set(keys))
+    row = None
+    for other in db.scalars(select(ActorReview).where(ActorReview.analysis_id == analysis_id)):
+        if set(json.loads(other.keys)) & set(keys):
+            if row is None:
+                row = other
+            else:
+                db.delete(other)
+    db.flush()
+    if row is None:
+        row = ActorReview(analysis_id=analysis_id)
+        db.add(row)
+    row.key, row.keys, row.updated_at = keys[0], json.dumps(keys), time.time()
+    for field in ("status", "name", "kind", "role", "position", "target"):
+        setattr(row, field, values.get(field, ""))
+    db.commit()
+    return row
