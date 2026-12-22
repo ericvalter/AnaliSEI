@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from . import config
 from .assuntos import subjects_by_process
-from .atores import KINDS, ROLES, UNLINKED, by_process, identify, review_view, save_review
+from .atores import KINDS, ROLES, by_process, identify, review_view, save_review
 from .database import get_db
 from .models import (
     ActorReview,
@@ -22,6 +22,7 @@ from .models import (
     Source,
     analysis_processes,
 )
+from .resultados import UNLINKED
 from .sei_connector import SEARCH_URL, SeiError, norm, result_links, safe_url
 from .sei_service import (
     content_view,

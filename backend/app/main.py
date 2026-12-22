@@ -27,11 +27,13 @@ from .models import (
     Note,
     Page,
     Process,
+    SavedResult,
     SeiContent,
     Source,
     analysis_processes,
 )
 from .processing import normalized, original_path, segment_suggestions
+from .resultados import UNLINKED
 from .sei_routes import router as sei_router
 
 
@@ -502,6 +504,12 @@ def delete_source(analysis_id: str, source_id: str, db: DBSession = DB):
     db.scalar(select(Job).where(Job.source_id == source_id).with_for_update())
     for model in (Note, Page, Document, Job):
         db.execute(delete(model).where(model.source_id == source_id))
+    # Sem PDFs não vinculados, esse resultado deixaria de ser refeito e guardaria trechos do PDF.
+    db.execute(
+        delete(SavedResult).where(
+            SavedResult.analysis_id == analysis_id, SavedResult.scope == UNLINKED
+        )
+    )
     db.execute(delete(Source).where(Source.id == source_id, Source.analysis_id == analysis_id))
     db.commit()
     # Immutable original bytes may be shared with another analysis or an in-flight import.
