@@ -105,3 +105,24 @@ def summarize(activities, now=None):
         "now": now.strftime("%Y-%m-%dT%H:%M"),
         "note": NOTE,
     }
+
+
+def measure(activities, now=None):
+    """Tempo total e remessas entre unidades, para comparar processos.
+
+    O tempo vai do primeiro andamento até agora ou, quando nenhuma unidade está mais com o
+    processo, até o último andamento.
+    """
+    now = now or datetime.now().replace(second=0, microsecond=0)
+    summary = summarize(activities, now)
+    ongoing = any(p["open"] for p in summary["passages"])
+    end = now if ongoing else parse_at(summary["end"])
+    return {
+        "start": summary["start"],
+        "end": summary["end"],
+        "ongoing": ongoing,
+        "days": max(days(parse_at(summary["start"]), end), 0.0),
+        "movements": sum(flow["count"] for flow in summary["flows"]),
+        "units": len(summary["units"]),
+        "activities": len(activities),
+    }

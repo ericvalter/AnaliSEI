@@ -10,6 +10,16 @@ export interface Process {
   installation: string;
   subject: string;
 }
+export interface ProcessPace {
+  process_id: string;
+  start: string;
+  end: string;
+  ongoing: boolean;
+  days: number;
+  movements: number;
+  units: number;
+  activities: number;
+}
 export interface Job {
   id: string;
   status: string;

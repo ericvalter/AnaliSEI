@@ -207,6 +207,15 @@ Pedido do usuário. Ao abrir um ator: **Confirmar**, **Corrigir** (nome, tipo, p
 - Vale para toda a análise, não por processo. O papel corrigido substitui todos os papéis identificados daquele ator.
 - Não há inclusão manual de um ator que não foi identificado.
 
+### Ordenar processos por tempo e movimentação (22/12/2026)
+
+Pedido do usuário. A tela **Processos** mostra, em cada linha, os dias de duração e o número de envios entre unidades, e o controle **Ordenar por** alterna entre Número (padrão), **Mais longos** e **Mais movimentados**, do maior para o menor. O outro critério desempata.
+
+- `GET /analyses/{id}/tramitacao` (`measure` em `app/tramitacao.py`) usa os andamentos já guardados na consulta mais recente de cada processo; nada é consultado na Anatel.
+- **Tempo:** do primeiro andamento até agora ou, se nenhuma unidade está mais com o processo, até o último andamento. **Movimentação:** soma das remessas entre unidades, as mesmas setas do mapa da tramitação; não é o total de andamentos, que aparece ao passar o mouse.
+- Processo sem andamentos lidos mostra “—” e vai para o fim, com aviso da quantidade. Valem as estimativas e os limites da seção de tramitação.
+- **Testes:** `test_tramitacao.py` e etapa em `browser_sei.py`, com dados sintéticos.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.

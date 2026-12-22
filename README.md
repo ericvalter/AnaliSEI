@@ -31,6 +31,7 @@ A primeira versão permite criar áreas de análise, cadastrar os processos de u
 - Leitor PDF.js com navegação, zoom e abertura do original.
 - Separação manual dos documentos de um PDF consolidado, com sugestões conservadoras a partir de rodapés SEI.
 - Observações do analista vinculadas ao arquivo e à página, preservadas ao alterar a separação.
+- Lista de processos ordenável por número, tempo de duração ou envios entre unidades, a partir dos andamentos públicos lidos do SEI.
 - Controle de revisão para impedir que um salvamento de separação sobrescreva uma edição concorrente.
 
 ### Etapas seguintes
