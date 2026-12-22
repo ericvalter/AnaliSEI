@@ -1,0 +1,79 @@
+x-app: &app
+  build:
+    context: .
+    dockerfile: infra/Dockerfile
+  environment: &environment
+    DATABASE_URL: postgresql+psycopg://analisei:${POSTGRES_PASSWORD:-analisei_local}@db:5432/analisei
+    DATA_DIR: /data
+    REDIS_URL: redis://redis:6379/0
+    TASK_MODE: celery
+    OCR_LANG: ${OCR_LANG:-por}
+    MAX_FILE_MB: ${MAX_FILE_MB:-50}
+    MAX_PAGES: ${MAX_PAGES:-1000}
+    SEI_CACHE_MB: ${SEI_CACHE_MB:-25}
+    SEI_CACHE_HOURS: ${SEI_CACHE_HOURS:-24}
+  volumes:
+    - documents:/data
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: analisei
+      POSTGRES_DB: analisei
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-analisei_local}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analisei -d analisei"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8001}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "app.worker:celery", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  scheduler:
+    <<: *app
+    command: ["celery", "-A", "app.worker:celery", "beat", "--loglevel=INFO", "--schedule=/tmp/analisei-beat"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  database:
+  documents:
+  redis:
