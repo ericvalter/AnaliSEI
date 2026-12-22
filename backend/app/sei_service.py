@@ -122,6 +122,7 @@ def collect_inventory(collection_id):
                         row.present, row.change, row.collection_id = 0, "missing", collection.id
             collection.snapshot = pack(inventory["items"])
             collection.activities = pack(inventory.get("activities"))
+            collection.header = pack(inventory.get("header"))
             collection.source_url = inventory["source_url"]
             collection.item_count, collection.new_count, collection.changed_count = (
                 len(seen),

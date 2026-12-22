@@ -213,6 +213,42 @@ def parse_activities(root):
     return activities
 
 
+def cell_lines(node):
+    """Linhas de uma célula em que os valores são separados por <br>."""
+    parts = []
+
+    def walk(current):
+        for child in current.children:
+            if not isinstance(child, Node):
+                parts.append(re.sub(r"\s+", " ", child))
+            elif child.tag == "br":
+                parts.append("\n")
+            elif child.tag not in {"script", "style", "img"}:
+                walk(child)
+
+    walk(node)
+    text = re.sub(r"[\x00\ud800-\udfff]", "�", "".join(parts))
+    return [line for line in (" ".join(raw.split()) for raw in text.split("\n")) if line]
+
+
+def parse_header(table):
+    """Autuação (tblCabecalho): tipo do processo, data de registro e interessados cadastrados."""
+    result = {"type": "", "registered": "", "interested": []}
+    for row in table.all("tr"):
+        cells = [c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}]
+        if len(cells) < 2:
+            continue
+        label = norm(cells[0].text()).strip(" :")
+        values = cell_lines(cells[1])
+        if label.startswith("interessad"):
+            result["interested"] = [value[:250] for value in values][:500]
+        elif label.startswith("tipo"):
+            result["type"] = " ".join(values)[:250]
+        elif label.startswith("data"):
+            result["registered"] = " ".join(values)[:40]
+    return result
+
+
 def parse_inventory(markup, number, source_url):
     root = Tree(markup).root
     table = root.first("table", id="tblDocumentos")
@@ -279,6 +315,7 @@ def parse_inventory(markup, number, source_url):
         "expected": expected,
         "skipped": skipped,
         "activities": parse_activities(root),
+        "header": parse_header(header),
     }
 
 

@@ -17,7 +17,7 @@ SEARCH_FORM = """<html><body><form id="seiSearch" action="md_pesq_processo_pesqu
 </body></html>"""
 
 
-def listing(entries=None, number=NUMBER, expected=None, history=None):
+def listing(entries=None, number=NUMBER, expected=None, history=None, interested=()):
     entries = (
         entries
         if entries is not None
@@ -38,7 +38,9 @@ def listing(entries=None, number=NUMBER, expected=None, history=None):
         rows.append(
             f'<tr><td class="no-print"></td><td>{protocol}</td><td>{html.escape(title)}</td><td>17/12/2026</td><td>17/12/2026</td><td>CGTIC</td><td></td></tr>'
         )
-    return f"""<html><body><table id="tblCabecalho"><tr><td>Processo:</td><td>{number}</td></tr></table>
+    return f"""<html><body><table id="tblCabecalho"><tr><td>Processo:</td><td>{number}</td></tr>
+<tr><td>Tipo:</td><td>Processo sintético</td></tr><tr><td>Data de Registro:</td><td>17/12/2026</td></tr>
+<tr><td>Interessados:</td><td> {"".join(html.escape(name) + "<br />" for name in interested)}</td></tr></table>
 <table id="tblDocumentos"><caption>Lista de Protocolos ({count} registros):</caption>
 <tr><th></th><th>Processo / Documento</th><th>Tipo</th><th>Data</th><th>Data de Inclusão</th><th>Unidade</th></tr>{"".join(rows)}</table>
 {history_table(history)}

@@ -182,6 +182,17 @@ Pedido do usuário: ver a situação atual do espaço usado depois dos downloads
 
 O quadro **Espaço em disco** mostra a pasta dos dados, **Abrir pasta** (Explorador do Windows, `POST /api/v1/storage/open`) e **Mudar local**. A mudança só é agendada: `POST /api/v1/storage/move` valida (caminho absoluto, fora da pasta atual, pasta nova ou vazia, gravável, espaço livre ≥ 1,1 × total) e grava `%LOCALAPPDATA%\AnaliSEI\mudar-dados-para.txt`; `DELETE` cancela. Na próxima abertura, com o app fechado, `iniciar.ps1` copia com robocopy, confere quantidade e bytes, grava o novo caminho em `local-dos-dados.txt` e mantém a pasta antiga (nada é apagado). Se algo falhar, continua na pasta antiga e remove o pedido. Disponível só no modo iniciar.bat (`ANALISEI_HOME` definido e SQLite). `exportar-dados-do-docker.bat` continua gravando na pasta padrão. Bloco de mudança testado com pwsh 7 no Linux (robocopy simulado); não testado no Windows real.
 
+### Atores e partes interessadas (22/12/2026)
+
+Pedido do usuário: identificar os atores responsáveis pelo processo, as partes interessadas e o que elas são.
+
+- **Tela:** item **Atores e partes** no menu (todos os processos ou um) e botão **Atores** na linha do processo. Grupos: Partes interessadas, Responsáveis, Representantes, Unidades e Outros citados. Cada ator mostra tipo, papéis, cargo, CNPJ, documentos e período; ao abrir, cada papel traz o trecho e o documento de origem (abre o texto com o nome destacado ou o PDF na página).
+- **Cadastro do SEI:** `parse_header` lê a tabela `tblCabecalho` (Autuação) da mesma página da listagem: tipo, data e **Interessados** (um por `<br>`). Nova coluna `sei_collections.header` (migração `c7a2e94b6d13`). `NULL` = consulta anterior a esta versão; a tela pede para atualizar o processo.
+- **Textos** (`backend/app/atores.py`): regras sobre os textos SEI disponíveis e páginas de PDF: assinatura eletrônica (nome, cargo, data; "Usuário Externo" vira representante), rótulos ("Interessado:", "Autuada:", "Relator:", "Representante legal:"…), endereçamento de ofícios, OAB e CNPJ. Quem assina Despacho Decisório, Decisão, Acórdão ou Ato aparece como "Assinou decisão". Unidades vêm dos andamentos e da listagem. Sem IA e sem requisição à origem.
+- **Reunião de nomes:** só nome igual (sem acentos, maiúsculas e variação de S.A./Ltda.) ou mesmo CNPJ; nomes parecidos não são unidos. CPF não é extraído. O tipo é deduzido do nome; sem indício, "Tipo não identificado".
+- **Contrato:** `GET /api/v1/analyses/{id}/atores?process_id=`. Resultado calculado a cada abertura; achados por texto ficam em memória no processo da API (a primeira abertura depois de iniciar é a mais lenta). Até 25 fontes por ator.
+- **Limites:** validado só com dados sintéticos; falta conferir com páginas e documentos reais da Anatel. Não há correção manual (confirmar, corrigir ou descartar um ator).
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.
@@ -305,7 +316,7 @@ Estas são possibilidades de continuidade, não autorização para implementar t
 
 - Citações e anotações por trecho/versão do teor HTML, sem inventar páginas físicas (a pesquisa no teor já existe).
 - Obtenção/importação seletiva de PDFs/anexos pelo conector.
-- Assuntos, participantes/papéis, relações, linha do tempo e exportação.
+- Assuntos, revisão manual dos atores identificados, relações, linha do tempo e exportação.
 - IA e busca semântica com provedor configurável, recorte de fontes, revisão e citações verificáveis.
 - Backup/restore, manutenção de armazenamento e eventual coleta segura de originais órfãos.
 - Medições de capacidade, testes reais PostgreSQL e autenticação/autorização antes de uso em rede.
