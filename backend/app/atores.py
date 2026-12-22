@@ -35,7 +35,7 @@ from .tramitacao import summarize
 
 MAX_SOURCES = 25
 UNLINKED = "sem-processo"  # recorte dos PDFs importados sem processo vinculado
-CACHE_LIMIT = 30_000
+CACHE_LIMIT = 60_000
 _cache = OrderedDict()
 
 # papel -> (grupo, texto exibido). A ordem define o papel principal de quem tem vários.
@@ -360,11 +360,12 @@ def extract(text):
     return found
 
 
-def cached(key, text):
+def cached(key, text, rule=extract):
     """Achados por versão de texto (imutável), para não reler milhares de textos a cada abertura."""
+    key = (rule.__module__, *key)
     result = _cache.get(key)
     if result is None:
-        result = _cache[key] = extract(text())
+        result = _cache[key] = rule(text())
         while len(_cache) > CACHE_LIMIT:
             _cache.popitem(last=False)
     return result
@@ -672,6 +673,95 @@ def add_units(registry, collection, items, number):
         )
 
 
+def available_texts(db, analysis_id, processes, process_id, coverage):
+    """Textos que o aplicativo já tem, um a um: (chave da versão, leitura do texto, fonte).
+
+    ``processes`` são os do recorte, por id; ``coverage`` recebe o que foi e o que não foi lido.
+    """
+    # Textos SEI: a versão disponível mais recente de cada documento.
+    filters = [
+        SeiItem.analysis_id == analysis_id,
+        SeiItem.process_id.in_(processes),
+        SeiItem.present == 1,
+    ]
+    texts = {}
+    for item, content_id, saved in db.execute(
+        select(SeiItem, SeiContent.id, SeiContent.saved)
+        .join(SeiContent, SeiContent.item_id == SeiItem.id)
+        .where(*filters, or_(SeiContent.saved == 1, SeiContent.expires_at > time.time()))
+        .order_by(SeiContent.fetched_at.desc())
+    ):
+        texts.setdefault(item.id, (item, content_id, saved))
+    linked = db.scalar(
+        select(func.count(SeiItem.id)).where(
+            *filters, SeiItem.kind == "document", SeiItem.access == "linked"
+        )
+    )
+    coverage |= {
+        "sei_texts": len(texts),
+        "sei_without_text": max(0, (linked or 0) - len(texts)),
+        "pdf_pages": 0,
+    }
+    read_numbers = set()
+    for item, content_id, saved in texts.values():
+        read_numbers.add((item.process_id, item.number))
+        yield (
+            ("sei", content_id),
+            lambda content_id=content_id: html_text(
+                unpack(
+                    db.scalar(select(SeiContent.payload).where(SeiContent.id == content_id))
+                ).get("html", "")
+            ),
+            {
+                "ref": f"sei:{item.process_id}:{item.number}",
+                "kind": "sei",
+                "title": item.title,
+                "sei_number": item.number,
+                "process_number": processes[item.process_id].number,
+                "date": item.document_date,
+                "item_id": item.id,
+                "content_id": content_id,
+                "url": item.url,
+                "saved": bool(saved),
+            },
+        )
+
+    # PDFs: por página, para que a fonte abra no lugar certo.
+    source_filters = [Source.analysis_id == analysis_id]
+    if process_id == UNLINKED:
+        source_filters.append(Source.process_id.is_(None))
+    elif process_id:
+        source_filters.append(Source.process_id == process_id)
+    for source in db.scalars(select(Source).where(*source_filters)).all():
+        documents = db.scalars(
+            select(Document).where(Document.source_id == source.id).order_by(Document.start_page)
+        ).all()
+        process = processes.get(source.process_id)
+        for page_id, number, text in db.execute(
+            select(Page.id, Page.number, Page.text)
+            .where(Page.source_id == source.id)
+            .order_by(Page.number)
+        ):
+            coverage["pdf_pages"] += 1
+            doc = next((d for d in documents if d.start_page <= number <= d.end_page), None)
+            if doc and doc.sei_number and (source.process_id, doc.sei_number) in read_numbers:
+                continue  # O mesmo documento já foi lido como texto SEI.
+            yield (
+                ("pdf", page_id, hash(text)),
+                lambda text=text: text,
+                {
+                    "ref": f"pdf:{doc.id if doc else source.id}",
+                    "kind": "pdf",
+                    "title": (doc.title if doc else "") or source.filename,
+                    "sei_number": doc.sei_number if doc else "",
+                    "process_number": process.number if process else "",
+                    "date": "",
+                    "source_id": source.id,
+                    "page": number,
+                },
+            )
+
+
 def identify(db, analysis_id, process_id=""):
     query = (
         select(Process)
@@ -712,88 +802,9 @@ def identify(db, analysis_id, process_id=""):
         ).all()
         add_units(registry, latest, items, process.number)
 
-    # Textos SEI: a versão disponível mais recente de cada documento.
-    filters = [
-        SeiItem.analysis_id == analysis_id,
-        SeiItem.process_id.in_(processes),
-        SeiItem.present == 1,
-    ]
-    texts = {}
-    for item, content_id, saved in db.execute(
-        select(SeiItem, SeiContent.id, SeiContent.saved)
-        .join(SeiContent, SeiContent.item_id == SeiItem.id)
-        .where(*filters, or_(SeiContent.saved == 1, SeiContent.expires_at > time.time()))
-        .order_by(SeiContent.fetched_at.desc())
-    ):
-        texts.setdefault(item.id, (item, content_id, saved))
-    read_numbers = set()
-    for item, content_id, saved in texts.values():
-        findings = cached(
-            ("sei", content_id),
-            lambda content_id=content_id: html_text(
-                unpack(
-                    db.scalar(select(SeiContent.payload).where(SeiContent.id == content_id))
-                ).get("html", "")
-            ),
-        )
-        read_numbers.add((item.process_id, item.number))
-        add_document(
-            registry,
-            findings,
-            {
-                "ref": f"sei:{item.process_id}:{item.number}",
-                "kind": "sei",
-                "title": item.title,
-                "sei_number": item.number,
-                "process_number": processes[item.process_id].number,
-                "date": item.document_date,
-                "item_id": item.id,
-                "content_id": content_id,
-                "url": item.url,
-                "saved": bool(saved),
-            },
-        )
-    linked = db.scalar(
-        select(func.count(SeiItem.id)).where(
-            *filters, SeiItem.kind == "document", SeiItem.access == "linked"
-        )
-    )
-
-    # PDFs: por página, para que a fonte abra no lugar certo.
-    source_filters = [Source.analysis_id == analysis_id]
-    if process_id == UNLINKED:
-        source_filters.append(Source.process_id.is_(None))
-    elif process_id:
-        source_filters.append(Source.process_id == process_id)
-    pages = 0
-    for source in db.scalars(select(Source).where(*source_filters)).all():
-        documents = db.scalars(
-            select(Document).where(Document.source_id == source.id).order_by(Document.start_page)
-        ).all()
-        process = processes.get(source.process_id)
-        for page_id, number, text in db.execute(
-            select(Page.id, Page.number, Page.text)
-            .where(Page.source_id == source.id)
-            .order_by(Page.number)
-        ):
-            pages += 1
-            doc = next((d for d in documents if d.start_page <= number <= d.end_page), None)
-            if doc and doc.sei_number and (source.process_id, doc.sei_number) in read_numbers:
-                continue  # O mesmo documento já foi lido como texto SEI.
-            add_document(
-                registry,
-                cached(("pdf", page_id, hash(text)), lambda text=text: text),
-                {
-                    "ref": f"pdf:{doc.id if doc else source.id}",
-                    "kind": "pdf",
-                    "title": (doc.title if doc else "") or source.filename,
-                    "sei_number": doc.sei_number if doc else "",
-                    "process_number": process.number if process else "",
-                    "date": "",
-                    "source_id": source.id,
-                    "page": number,
-                },
-            )
+    coverage = {}
+    for key, text, source in available_texts(db, analysis_id, processes, process_id, coverage):
+        add_document(registry, cached(key, text), source)
     registry.merge_by_cnpj()
     registry.apply_reviews(
         db.scalars(
@@ -805,12 +816,7 @@ def identify(db, analysis_id, process_id=""):
     return {
         "roles": [{"key": r, "label": label, "group": g} for r, (g, label) in ROLES.items()],
         "actors": registry.view(),
-        "coverage": {
-            "sei_texts": len(texts),
-            "sei_without_text": max(0, (linked or 0) - len(texts)),
-            "pdf_pages": pages,
-            "without_header": without_header,
-        },
+        "coverage": coverage | {"without_header": without_header},
     }
 
 

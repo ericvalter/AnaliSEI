@@ -67,7 +67,7 @@ A prova prática do conector pode ocorrer em paralelo à etapa 1. A prioridade �
 ## Etapa 3 — Organização transversal
 
 - [ ] Criar taxonomia de assuntos por área de análise.
-- [ ] Relacionar assuntos a processos, documentos e trechos.
+- [x] Relacionar assuntos a processos, documentos e trechos (por regras, sem correção manual).
 - [x] Identificar participantes e seus papéis com fontes (por regras, com correção manual).
 - [ ] Sugerir relações e aliases sem unir homônimos automaticamente.
 - [ ] Permitir confirmar, corrigir ou rejeitar sugestões.
