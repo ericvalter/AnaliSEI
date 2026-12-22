@@ -186,12 +186,18 @@ O quadro **Espaço em disco** mostra a pasta dos dados, **Abrir pasta** (Explora
 
 Pedido do usuário: identificar os atores responsáveis pelo processo, as partes interessadas e o que elas são.
 
-- **Tela:** item **Atores e partes** no menu (todos os processos ou um) e botão **Atores** na linha do processo. Grupos: Partes interessadas, Responsáveis, Representantes, Unidades e Outros citados. Cada ator mostra tipo, papéis, cargo, CNPJ, documentos e período; ao abrir, cada papel traz o trecho e o documento de origem (abre o texto com o nome destacado ou o PDF na página).
+- **Tela:** item **Atores e partes** no menu (um bloco por processo) e botão **Atores** na linha do processo. Grupos: Partes interessadas, Responsáveis, Representantes, Unidades e Outros citados. Cada ator mostra tipo, papéis, cargo, CNPJ, documentos e período; ao abrir, cada papel traz o trecho e o documento de origem (abre o texto com o nome destacado ou o PDF na página).
 - **Cadastro do SEI:** `parse_header` lê a tabela `tblCabecalho` (Autuação) da mesma página da listagem: tipo, data e **Interessados** (um por `<br>`). Nova coluna `sei_collections.header` (migração `c7a2e94b6d13`). `NULL` = consulta anterior a esta versão; a tela pede para atualizar o processo.
 - **Textos** (`backend/app/atores.py`): regras sobre os textos SEI disponíveis e páginas de PDF: assinatura eletrônica (nome, cargo, data; "Usuário Externo" vira representante), rótulos ("Interessado:", "Autuada:", "Relator:", "Representante legal:"…), endereçamento de ofícios, OAB e CNPJ. Quem assina Despacho Decisório, Decisão, Acórdão ou Ato aparece como "Assinou decisão". Unidades vêm dos andamentos e da listagem. Sem IA e sem requisição à origem.
 - **Reunião de nomes:** só nome igual (sem acentos, maiúsculas e variação de S.A./Ltda.) ou mesmo CNPJ; nomes parecidos não são unidos. CPF não é extraído. O tipo é deduzido do nome; sem indício, "Tipo não identificado".
 - **Contrato:** `GET /api/v1/analyses/{id}/atores?process_id=`. Resultado calculado a cada abertura; achados por texto ficam em memória no processo da API (a primeira abertura depois de iniciar é a mais lenta). Até 25 fontes por ator.
 - **Limites:** validado só com dados sintéticos; falta conferir com páginas e documentos reais da Anatel.
+
+### Atores agrupados por processo (22/12/2026)
+
+O usuário pediu que o topo da identificação seja o processo. A tela lista os processos da análise; fechado, cada um já mostra suas partes interessadas (nome, tipo e papéis); aberto, mostra todos os grupos, as fontes e a correção manual. PDFs sem processo vinculado aparecem em um bloco próprio no fim. Filtros por nome e tipo listam só os processos com correspondência. Um ator de vários processos aparece em cada um, com o aviso de onde mais o mesmo nome consta.
+
+- `GET /analyses/{id}/atores/processos` traz o resumo por processo, sem fontes; `GET .../atores?process_id=` continua trazendo o detalhe (`sem-processo` para os PDFs não vinculados).
 
 ### Correção manual dos atores (22/12/2026)
 

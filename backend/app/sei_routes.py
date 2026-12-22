@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import config
-from .atores import KINDS, ROLES, identify, review_view, save_review
+from .atores import KINDS, ROLES, UNLINKED, by_process, identify, review_view, save_review
 from .database import get_db
 from .models import (
     ActorReview,
@@ -277,7 +277,7 @@ def get_tramitacao(analysis_id: str, process_id: str, db: Session = DB):
 def list_actors(analysis_id: str, process_id: str = "", db: Session = DB):
     """Atores e partes interessadas de um processo ou de toda a análise, com as fontes."""
     require_analysis(db, analysis_id)
-    if process_id and not db.scalar(
+    if process_id not in ("", UNLINKED) and not db.scalar(
         select(analysis_processes.c.process_id).where(
             analysis_processes.c.analysis_id == analysis_id,
             analysis_processes.c.process_id == process_id,
@@ -285,6 +285,12 @@ def list_actors(analysis_id: str, process_id: str = "", db: Session = DB):
     ):
         raise HTTPException(404, "Processo não encontrado nesta análise.")
     return identify(db, analysis_id, process_id)
+
+
+@router.get("/atores/processos")
+def list_actors_by_process(analysis_id: str, db: Session = DB):
+    require_analysis(db, analysis_id)
+    return by_process(db, analysis_id)
 
 
 @router.put("/atores/revisao")

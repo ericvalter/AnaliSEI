@@ -234,6 +234,14 @@ def run():
                     page.get_by_role("button", name="Processos", exact=False).first.click()
                     page.get_by_role("button", name="Atores", exact=True).click()
                     assert page.get_by_label("Processo dos atores").input_value() == process["id"]
+                    # O processo é o topo; fechado, já indica as partes interessadas.
+                    top = page.get_by_role("region", name=f"Atores de {process['number']}")
+                    head = top.get_by_role("button", name=process["number"])
+                    head.click()
+                    top.get_by_role("button", name="OPERADORA ALFA S.A.").wait_for()
+                    top.get_by_text("Empresa", exact=True).wait_for()
+                    assert top.get_by_text("Joana Prado").count() == 0
+                    head.click()
                     parties = page.get_by_role("region", name="Partes interessadas")
                     parties.get_by_text("Interessado no cadastro do SEI", exact=True).wait_for()
                     parties.get_by_text("Empresa", exact=True).wait_for()
