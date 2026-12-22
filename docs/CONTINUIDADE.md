@@ -216,6 +216,17 @@ Pedido do usuário. A tela **Processos** mostra, em cada linha, os dias de dura�
 - Processo sem andamentos lidos mostra “—” e vai para o fim, com aviso da quantidade. Valem as estimativas e os limites da seção de tramitação.
 - **Testes:** `test_tramitacao.py` e etapa em `browser_sei.py`, com dados sintéticos.
 
+### Assunto principal dos processos (22/12/2026)
+
+Pedido do usuário: "pela busca textual fazer uma análise de qual principal assunto/demanda está sendo tratado".
+
+- **Tela:** item **Assuntos** no menu, com o processo no topo: assunto principal, temas e quantidade de documentos que o indicam. Aberto, mostra a frase que descreve a demanda, os trechos com a fonte, os outros assuntos e as expressões recorrentes (o clique leva à Pesquisa nos textos). Na tela **Processos**, o assunto identificado aparece quando o objeto não foi informado; não é gravado no cadastro.
+- **Regras** (`backend/app/assuntos.py`), sem IA e sem requisição à origem, sobre os textos SEI disponíveis e páginas de PDF: campo ou seção "Assunto", "Ementa", "Objeto", frases de apresentação ("Trata-se de…", "O presente Informe tem por objetivo…") e pedidos ("vem requerer…"). Vale a primeira de cada origem por documento.
+- **Escolha do principal:** frases parecidas (radicais em comum) são reunidas; o peso soma a origem (assunto 5, ementa 4, objeto e descrição 3, pedido 2) por tipo de documento, e repetições no mesmo tipo contam em escala logarítmica. Frases só com palavras genéricas ("Resposta ao Ofício nº…") perdem peso. Se o segundo assunto chega a 80% do primeiro, a tela avisa.
+- **Temas:** vocabulário fixo de telecomunicações e gestão (`THEMES`); conta quando está no assunto ou aparece três vezes ou mais no texto.
+- **Contrato:** `GET /api/v1/analyses/{id}/assuntos`. Calculado a cada abertura; a leitura de cada texto fica em memória, então a primeira abertura depois de iniciar é a mais lenta (cerca de 20 ms por texto de 25 KB no ambiente do agente). `available_texts`, em `atores.py`, é a leitura comum aos dois recursos.
+- **Limites:** validado só com dados sintéticos; falta conferir com documentos reais da Anatel. Não há correção manual do assunto.
+
 ### Como continuar
 
 1. Preservar a v0.2 funcional e o caminho pelo link público.
@@ -339,7 +350,7 @@ Estas são possibilidades de continuidade, não autorização para implementar t
 
 - Citações e anotações por trecho/versão do teor HTML, sem inventar páginas físicas (a pesquisa no teor já existe).
 - Obtenção/importação seletiva de PDFs/anexos pelo conector.
-- Assuntos, relações, linha do tempo e exportação.
+- Relações entre processos, linha do tempo e exportação; correção manual do assunto.
 - IA e busca semântica com provedor configurável, recorte de fontes, revisão e citações verificáveis.
 - Backup/restore, manutenção de armazenamento e eventual coleta segura de originais órfãos.
 - Medições de capacidade, testes reais PostgreSQL e autenticação/autorização antes de uso em rede.

@@ -25,7 +25,7 @@ def fixture_server(mode):
     remote.listing = listing(interested=["OPERADORA ALFA S.A."])
     remote.document = remote.document.replace(
         "Assinatura de teste",
-        "Documento assinado eletronicamente por Joana Prado, Gerente de Teste, em 17/12/2026, "
+        "Assunto: Internet em aldeias rurais</p><p>Documento assinado eletronicamente por Joana Prado, Gerente de Teste, em 17/12/2026, "
         "às 10:00, conforme horário oficial de Brasília.",
     )
     remote.listings["second"] = listing(
@@ -236,6 +236,18 @@ def run():
                         "Pesquisa de preços de conectividade escolar.", exact=True
                     ).wait_for()
                     page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
+                    # Assunto: na linha do processo e na tela própria, com a fonte aberta.
+                    page.get_by_role("button", name="Processos", exact=False).first.click()
+                    page.locator(".process-row-subject", has_text="Internet em").wait_for()
+                    page.get_by_role("button", name="Assunto", exact=True).click()
+                    topic = page.get_by_role("region", name=f"Assunto de {number}")
+                    topic.locator(".subject-main", has_text="Internet em").wait_for()
+                    evidence = topic.get_by_role("region", name="Documentos que indicam o assunto")
+                    evidence.get_by_role("button", name="Informe 5", exact=True).click()
+                    page.get_by_role("dialog").locator("mark").first.wait_for()
+                    page.get_by_role("button", name="Fechar leitor de texto", exact=True).click()
+                    page.get_by_label("Filtrar assuntos").fill("aposentadoria")
+                    page.get_by_text("Nenhum processo encontrado", exact=True).wait_for()
                     # Atores: cadastro do SEI e assinatura do texto salvo, com a fonte aberta.
                     page.get_by_role("button", name="Processos", exact=False).first.click()
                     page.get_by_role("button", name="Atores", exact=True).click()

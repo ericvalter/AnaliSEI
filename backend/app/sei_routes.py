@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import config
+from .assuntos import subjects_by_process
 from .atores import KINDS, ROLES, UNLINKED, by_process, identify, review_view, save_review
 from .database import get_db
 from .models import (
@@ -316,6 +317,13 @@ def list_actors(analysis_id: str, process_id: str = "", db: Session = DB):
 def list_actors_by_process(analysis_id: str, db: Session = DB):
     require_analysis(db, analysis_id)
     return by_process(db, analysis_id)
+
+
+@router.get("/assuntos")
+def list_subjects(analysis_id: str, db: Session = DB):
+    """Assunto principal e demanda de cada processo, reconhecidos nos textos disponíveis."""
+    require_analysis(db, analysis_id)
+    return subjects_by_process(db, analysis_id)
 
 
 @router.put("/atores/revisao")

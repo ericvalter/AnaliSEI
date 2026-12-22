@@ -2798,3 +2798,89 @@ dd {
     padding-left: 14px;
   }
 }
+
+/* Assunto principal de cada processo */
+.process-subject {
+  padding: 0 14px 12px 41px;
+}
+.subject-main {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.subject-missing {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.subject-themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.subject-detail {
+  padding: 2px 14px 14px 41px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.subject-detail section {
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.subject-detail h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--green);
+}
+.subject-detail p {
+  margin: 4px 0;
+}
+.subject-detail ol,
+.subject-detail ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.subject-detail li {
+  padding: 5px 0;
+}
+.subject-detail ol li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.subject-detail q {
+  flex-basis: 100%;
+  color: #56635a;
+  overflow-wrap: anywhere;
+}
+.subject-detail small,
+.subject-detail .subject-read {
+  font-size: 11px;
+  color: var(--muted);
+}
+.subject-detail summary {
+  cursor: pointer;
+}
+.subject-term {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--green);
+  cursor: pointer;
+}
+.subject-term:hover {
+  background: #edf2e5;
+}
+@media (max-width: 700px) {
+  .process-subject,
+  .subject-detail {
+    padding-left: 14px;
+  }
+}

@@ -18,6 +18,7 @@ import {
   ListTree,
   Plus,
   Search,
+  Tags,
   TextSearch as TextSearchIcon,
   ShieldCheck,
   Split,
@@ -42,6 +43,7 @@ import {
   type Segment,
   type Source,
 } from './api';
+import { Assuntos, type ProcessSubject } from './Assuntos';
 import { Atores, emptyAtores, type AtoresState } from './Atores';
 import { DiskUsage } from './DiskUsage';
 import { PdfReader } from './PdfReader';
@@ -56,7 +58,7 @@ import {
 } from './ProcessOrder';
 import { TramitacaoDialog } from './Tramitacao';
 
-type View = 'documents' | 'processes' | 'coverage' | 'sei' | 'search' | 'actors';
+type View = 'documents' | 'processes' | 'coverage' | 'sei' | 'search' | 'actors' | 'subjects';
 type ModalName = 'analysis' | 'process' | 'import' | null;
 const date = (value: number) => new Date(value * 1000).toLocaleDateString('pt-BR');
 const bytes = (value: number) =>
@@ -148,6 +150,8 @@ export default function App() {
   const [selected, setSelected] = useState('');
   const [deleting, setDeleting] = useState('');
   const [page, setPage] = useState(1);
+  const [subjects, setSubjects] = useState<ProcessSubject[] | null>(null);
+  const [subjectProcess, setSubjectProcess] = useState('');
   const [actors, setActors] = useState<AtoresState>(emptyAtores);
   const [textSearch, setTextSearch] = useState<TextSearchState>(emptyTextSearch);
   const current = analyses.find((a) => a.id === analysisId);
@@ -197,6 +201,8 @@ export default function App() {
     setOffset(0);
     setTextSearch(emptyTextSearch);
     setActors(emptyAtores);
+    setSubjects(null);
+    setSubjectProcess('');
     setView('documents');
     setError('');
     refresh(analysisId).catch((e) => {
@@ -254,6 +260,21 @@ export default function App() {
       active = false;
     };
   }, [analysisId, base, view]);
+
+  useEffect(() => {
+    if (!analysisId || (view !== 'processes' && view !== 'subjects')) return;
+    let active = true;
+    api<ProcessSubject[]>(`${base}/assuntos`)
+      .then((rows) => {
+        if (active) setSubjects(rows);
+      })
+      .catch((e) => {
+        if (active) setError(errorText(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [analysisId, base, view, processes.length]);
 
   const pending = sources.some((s) => ['queued', 'running'].includes(s.job.status));
   useEffect(() => {
@@ -361,6 +382,16 @@ export default function App() {
             Processos<span>{processes.length}</span>
           </button>
           <button
+            className={view === 'subjects' ? 'nav-item active' : 'nav-item'}
+            onClick={() => {
+              setView('subjects');
+              setSelected('');
+            }}
+          >
+            <Tags size={19} />
+            Assuntos
+          </button>
+          <button
             className={view === 'actors' ? 'nav-item active' : 'nav-item'}
             onClick={() => {
               setView('actors');
@@ -404,7 +435,7 @@ export default function App() {
         </nav>
         <div className="sidebar-next">
           <span className="eyebrow">PRÓXIMAS ETAPAS</span>
-          <p>Assuntos e análise assistida serão integrados ao seu acervo.</p>
+          <p>A análise assistida será integrada ao seu acervo.</p>
           <span className="version-tag">Em desenvolvimento</span>
         </div>
         <DiskUsage />
@@ -504,7 +535,9 @@ export default function App() {
                           ? 'O CONTEÚDO, NÃO SÓ OS TÍTULOS'
                           : view === 'actors'
                             ? 'QUEM É QUEM EM CADA PROCESSO'
-                            : 'TRANSPARÊNCIA DA LEITURA'}
+                            : view === 'subjects'
+                              ? 'DO QUE CADA PROCESSO TRATA'
+                              : 'TRANSPARÊNCIA DA LEITURA'}
                 </span>
                 <h1>
                   {view === 'documents'
@@ -517,7 +550,9 @@ export default function App() {
                           ? 'Pesquisa nos textos'
                           : view === 'actors'
                             ? 'Atores e partes interessadas'
-                            : 'Importações e cobertura'}
+                            : view === 'subjects'
+                              ? 'Assunto principal'
+                              : 'Importações e cobertura'}
                 </h1>
                 <p>
                   {view === 'documents'
@@ -530,7 +565,9 @@ export default function App() {
                           ? 'Encontre palavras e frases dentro dos PDFs e dos textos SEI já lidos.'
                           : view === 'actors'
                             ? 'Veja, em cada processo, quem são as partes interessadas e o que elas são.'
-                            : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
+                            : view === 'subjects'
+                              ? 'Veja o assunto ou a demanda principal de cada processo, com os documentos que a indicam.'
+                              : 'Acompanhe exatamente quais arquivos e páginas foram lidos.'}
                 </p>
               </div>
               <button
@@ -549,7 +586,7 @@ export default function App() {
                 {current.objective}
               </p>
             )}
-            {view !== 'sei' && view !== 'search' && view !== 'actors' && (
+            {view !== 'sei' && view !== 'search' && view !== 'actors' && view !== 'subjects' && (
               <section className="stats" aria-label="Resumo da análise">
                 <Stat
                   icon={<FolderOpen size={19} />}
@@ -576,6 +613,24 @@ export default function App() {
                   sub={pending ? 'Há arquivos em processamento' : 'Confira em importações'}
                 />
               </section>
+            )}
+            {view === 'subjects' && (
+              <Assuntos
+                key={analysisId}
+                base={base}
+                rows={subjects}
+                failed={Boolean(error)}
+                open={subjectProcess}
+                setOpen={setSubjectProcess}
+                openPdf={(sourceId, number) => {
+                  const source = sources.find((s) => s.id === sourceId);
+                  if (source) open(source, number);
+                }}
+                searchText={(text, processId) => {
+                  setTextSearch({ ...emptyTextSearch, q: `"${text}"`, processId });
+                  setView('search');
+                }}
+              />
             )}
             {view === 'actors' && (
               <Atores
@@ -810,17 +865,20 @@ export default function App() {
                 {processes.length ? (
                   sortProcesses(processes, paces, order).map((p) => {
                     const files = sources.filter((s) => s.process_id === p.id).length;
+                    const found = subjects?.find((row) => row.id === p.id)?.main?.text;
                     return (
                       <article className="process-row" key={p.id}>
                         <strong className="process-row-number">{p.number}</strong>
                         <span className="process-row-installation">{p.installation}</span>
                         <span
                           className={
-                            p.subject ? 'process-row-subject' : 'process-row-subject muted'
+                            p.subject || found ? 'process-row-subject' : 'process-row-subject muted'
                           }
-                          title={p.subject || undefined}
+                          title={
+                            p.subject || (found && `Identificado nos textos: ${found}`) || undefined
+                          }
                         >
-                          {p.subject || 'Objeto não informado'}
+                          {p.subject || found || 'Objeto não informado'}
                         </span>
                         <ProcessPaceCells pace={paces[p.id]} order={order} />
                         <span className="process-row-files">
@@ -843,6 +901,15 @@ export default function App() {
                               Tramitação <ArrowRight size={13} />
                             </button>
                           )}
+                          <button
+                            className="text-btn"
+                            onClick={() => {
+                              setSubjectProcess(p.id);
+                              setView('subjects');
+                            }}
+                          >
+                            Assunto <ArrowRight size={13} />
+                          </button>
                           <button
                             className="text-btn"
                             onClick={() => {
